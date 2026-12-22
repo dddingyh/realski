@@ -38,7 +38,7 @@ python3 -m http.server 8000     # 打开 http://localhost:8000/ ，键盘可玩
 ## 测试
 
 ```bash
-node tests/physics.mjs && node tests/attitude.test.mjs
+node tests/physics.mjs && node tests/fall_pose.mjs && node tests/attitude.test.mjs
 node tests/e2e.mjs            # 需要 Playwright + Chromium
 ```
 

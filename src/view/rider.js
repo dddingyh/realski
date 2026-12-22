@@ -40,7 +40,7 @@ export function makeRider(scene) {
     const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
     return [a.clone().addScaledVector(d, x).addScaledVector(p, h), a.clone().addScaledVector(d, L)];
   }
-  const st = { t: 0, up: 0, edge: 0, press: 0, sway: 0, crouch: 0.78, lean: 0, wind: 0, face: 1, k: 0 };
+  const st = { t: 0, roll: 0, up: 0, edge: 0, press: 0, sway: 0, crouch: 0.78, lean: 0, wind: 0, face: 1, k: 0 };
   // s: BoardSim, face: +1 regular (chest to the right), -1 goofy
   function update(s, dt, face) {
     const n = V(...s.t.normal(s.pos[0], s.pos[2])), ax = s._axes(n.toArray()), F = V(...ax.f), R = V(...ax.r), P = V(...s.pos);
@@ -58,7 +58,8 @@ export function makeRider(scene) {
     board.position.copy(base); const X = V().crossVectors(bUp, F); basis(board, X, bUp, F);   // x = up cross forward (left), symmetric shape
     st.lean += (Math.max(-1.12, Math.min(1.12, s.lean * (1 + 0.3 * moving))) - st.lean) * ease(0.05);
     const lean = st.lean + wob * 0.16, up = n.clone().multiplyScalar(Math.cos(lean)).addScaledVector(R, Math.sin(lean));
-    if (st.k > 0.01) { const roll = s.fallen * Math.min(6, s.speed) * 0.5; up.multiplyScalar(1 - st.k * 0.95).addScaledVector(R, -face * st.k * Math.cos(roll)).addScaledVector(n, st.k * 0.25 * Math.sin(roll) + 0.1 * st.k).normalize(); }
+    st.roll = fell ? st.roll + Math.min(7, s.speed) * 0.55 * dt : 0;
+    if (st.k > 0.01) up.multiplyScalar(1 - st.k).addScaledVector(R, -face * st.k * Math.cos(st.roll)).addScaledVector(F, st.k * Math.sin(st.roll)).addScaledVector(n, 0.12 * st.k).normalize();   // down on the snow, spinning as it slides
     const press = st.press, H = base.clone().addScaledVector(up, st.crouch + 0.05).addScaledVector(F, press * 0.27 + Math.cos(st.t * 8) * shaky * 0.09).addScaledVector(R, -face * 0.06);
     if (st.k > 0.01) H.y = Math.max(H.y, s.t.height(H.x, H.z) + 0.16);
     const nose = F.clone().multiplyScalar(s.switch);
@@ -84,7 +85,7 @@ export function makeRider(scene) {
       hand.y = Math.max(hand.y, s.t.height(hand.x, hand.z) + 0.05);
       const [el, end] = bend(sh, hand, UARM, FARM, tUp.clone().multiplyScalar(-1).addScaledVector(chest, -0.5)); place(a.up, sh, el); place(a.fore, el, end); a.hand.position.copy(end);
     });
-    return { F, R, n, P, bR };
+    return { F, R, n, P, bR, headHeight: head.position.y - s.t.height(head.position.x, head.position.z) };
   }
   return { update, group: g };
 }
