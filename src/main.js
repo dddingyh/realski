@@ -1,0 +1,111 @@
+import * as THREE from '../vendor/three/three.module.min.js';
+import { RUNS, makeTerrain, clamp } from './sim/terrain.js';
+import { BoardSim, SNOW } from './sim/board.js';
+import { Bot } from './sim/bot.js';
+import { Input } from './input.js';
+import { makeRider } from './view/rider.js';
+import { buildWorld, buildSky, makeTrack, makeSpray } from './view/world.js';
+import { makeSound } from './sound.js';
+import { createRemoteHost, drawQR } from './net/host.js';
+
+const $ = (id) => document.getElementById(id), D = 180 / Math.PI, q = new URLSearchParams(location.search);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600), sky = buildSky(scene), rider = makeRider(scene), track = makeTrack(scene), spray = makeSpray(scene), sound = makeSound(), input = new Input();
+const arrows = [0xd8432b, 0x2166a8, 0x1d8a4e].map((c) => { const a = new THREE.ArrowHelper(V(0, 1, 0), V(), 1, c, 0.22, 0.13); a.visible = false; for (const o of [a.line, a.cone]) { o.material.depthTest = false; o.renderOrder = 5; } scene.add(a); return a; });
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
+
+const S = { run: 'green', snow: 'groomed', playing: false, demo: false, cam: 0, force: false, stance: 1, time: 0, vmax: 0, falls: 0, carve: 0, done: false };
+let world, terrain, sim, bot, camDir = 0, camPitch = 0, camPos = V(), camSnap = true;
+function load(id) { world?.dispose(); S.run = id; terrain = makeTerrain(id); world = buildWorld(scene, terrain); restart(); }
+function restart() {
+  sim = new BoardSim(terrain, { snow: S.snow, params: { assist: $('assist').value / 100, guard: $('guard').checked } });
+  sim.reset({ speed: 1.5 }); bot = new Bot(sim); track.clear(); input.twist = 0; camSnap = true; camDir = 0;
+  Object.assign(S, { time: 0, vmax: 0, falls: 0, carve: 0, done: false }); $('done').hidden = true;
+}
+function play(demo) { S.demo = demo; sound.start(); restart(); S.playing = true; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); }
+function menu() { S.playing = false; $('menu').hidden = false; $('done').hidden = true; $('hud').hidden = true; }
+let toastT; const toast = (s, ms = 1300) => { $('toast').textContent = s; $('toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), ms); };
+
+// menu
+for (const id in RUNS) { const b = document.createElement('button'); b.innerHTML = `${RUNS[id].name}<small>${RUNS[id].desc}</small>`; b.dataset.id = id; b.onclick = () => { load(id); paint(); }; $('runs').append(b); }
+for (const id in SNOW) { const b = document.createElement('button'); b.textContent = SNOW[id].name; b.dataset.id = id; b.onclick = () => { S.snow = id; paint(); }; $('snow').append(b); }
+function paint() { for (const [k, v] of [['runs', S.run], ['snow', S.snow]]) for (const b of $(k).children) { b.classList.toggle('on', b.dataset.id === v); b.setAttribute('aria-pressed', b.dataset.id === v); } }
+for (const id of ['assist', 'gain']) $(id).oninput = () => { $(id).nextElementSibling.textContent = $(id).value + '%'; if (id === 'gain') input.gain = $(id).value / 100; };
+$('start').onclick = () => play(false); $('demo').onclick = () => play(true); $('again').onclick = () => play(S.demo); $('tomenu').onclick = $('b-menu').onclick = menu; $('b-re').onclick = restart;
+const nextCam = () => { S.cam = (S.cam + 1) % 3; camSnap = true; }; const force = () => { S.force = !S.force; }; $('b-cam').onclick = nextCam; $('b-force').onclick = force;
+addEventListener('keydown', (e) => { if (!S.playing) return; if (e.code === 'KeyR') restart(); if (e.code === 'KeyV') nextCam(); if (e.code === 'KeyF') force(); if (e.code === 'Escape') menu(); });
+
+// phone
+let qrFor;
+const host = createRemoteHost({
+  local: q.has('local'),
+  onMessage(m) {
+    if (m.t === 'hello') { S.stance = m.stance === 'goofy' ? -1 : 1; input.phone = null; input.lastYaw = null; }
+    if (m.t === 'board') input.onPhone(m, performance.now());
+    if (m.t === 'btn') { if (S.playing && !S.demo) restart(); else play(false); }
+  },
+  onStatus(s) {
+    const t = { starting: '正在开房间…', waiting: '等待手机扫码', pairing: '发现手机，连接中…', connected: '手机已连接', stale: '手机没有响应', error: '连接出错' }[s.state];
+    $('net').textContent = (s.message || t) + (s.connected && s.rttMs !== null ? `，延迟 ${s.rttMs} ms` : ''); $('phone').textContent = s.connected ? `手机已连接${s.rttMs !== null ? ` ${s.rttMs} ms` : ''}` : s.state === 'stale' ? t : '';
+    $('room').innerHTML = `房间码 <b>${s.roomCode}</b>`; if (qrFor !== s.controllerUrl) { qrFor = s.controllerUrl; drawQR($('qr'), qrFor, 6).catch(() => {}); }
+  },
+});
+if (!isSecureContext || location.hostname === 'localhost') { const p = document.createElement('p'); p.textContent = '当前是本地地址，手机体感要用 HTTPS 网址打开本页。'; $('net').after(p); }
+const buzz = (...pattern) => host.send({ t: 'haptic', pattern });
+
+const MODE = { stop: '停住', flat: '平板直滑', carve: '刻滑', skid: '搓雪', side: '横滑刹车', air: '腾空', fall: '摔倒' }, WHY = { edge: '卡刃！', tree: '撞树了', landing: '落地太重' };
+function hud(dt) {
+  const s = sim, o = s.out, m = s.mode(), n = o.n || [0, 1, 0], slope = Math.acos(clamp(n[1], -1, 1)) * D, e = s.edge * D, toe = e * S.stance > 0;
+  $('speed').firstChild.textContent = (s.speed * 3.6).toFixed(0); $('mode').textContent = MODE[m];
+  $('d-slope').textContent = slope.toFixed(0) + '°'; $('d-edge').textContent = Math.abs(e) < 3 ? '放平' : `${toe ? '前刃' : '后刃'} ${Math.abs(e).toFixed(0)}°`;
+  $('d-slip').textContent = s.speed < 0.5 || s.air || s.fallen ? '—' : Math.min(90, Math.atan2(Math.abs(o.slip), Math.abs(o.fwd)) * D).toFixed(0) + '°'; $('d-g').textContent = Math.hypot(o.load, o.latG).toFixed(1) + ' G';
+  const u = $('grip').querySelector('u'); u.style.width = clamp(o.gripUse, 0, 1) * 100 + '%'; u.classList.toggle('hot', o.gripUse > 0.93);
+  $('prog').firstChild.style.backgroundSize = clamp(-s.pos[2] / terrain.run.len, 0, 1) * 100 + '% 100%'; $('prog').lastChild.textContent = `${S.time.toFixed(1)} s`;
+  // left: slope in profile with the rider. right: board from above, travel direction (red) vs board
+  const g = $('diag').getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 220, 110); g.lineCap = 'round';
+  const a = slope / D, L = 86, x0 = 10, y1 = 98; g.fillStyle = '#c9d7e4'; g.beginPath(); g.moveTo(x0, y1); g.lineTo(x0 + L, y1); g.lineTo(x0, y1 - L * Math.tan(a)); g.fill();
+  g.save(); g.translate(x0 + L * 0.45, y1 - L * 0.55 * Math.tan(a)); g.rotate(a); g.strokeStyle = '#10243a'; g.lineWidth = 3; const pl = clamp(s.pitch, -0.5, 0.5); g.beginPath(); g.moveTo(-13, -3 - pl * 8); g.lineTo(13, -3 + pl * 8); g.stroke(); g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -4); g.lineTo(pl * 14, -24); g.stroke(); g.beginPath(); g.arc(pl * 17, -29, 4, 0, 7); g.fillStyle = '#10243a'; g.fill(); g.restore();
+  g.save(); g.translate(165, 55); g.strokeStyle = '#c9d7e4'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 46, 0, 7); g.stroke();
+  if (s.speed > 0.5) { const c = Math.atan2(s.vel[0], -s.vel[2]), l = clamp(16 + s.speed * 1.6, 16, 46); g.strokeStyle = '#d8432b'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(c) * l, -Math.cos(c) * l); g.stroke(); }
+  g.rotate(s.heading); g.fillStyle = '#10243a'; g.beginPath(); g.roundRect(-6, -30, 12, 60, 6); g.fill(); if (Math.abs(e) > 3) { g.strokeStyle = '#ffb547'; g.lineWidth = 2 + Math.abs(e) / 14; g.beginPath(); g.moveTo(Math.sign(e) * 7, -24); g.lineTo(Math.sign(e) * 7, 24); g.stroke(); } g.fillStyle = '#fff'; g.fillRect(-2, -26, 4, 6); g.restore();
+}
+function camera(dt, b) {
+  const s = sim, P = b.P, vh = Math.hypot(s.vel[0], s.vel[2]), want = vh > 1 ? clamp(Math.atan2(s.vel[0], -s.vel[2]), -1.5, 1.5) * 0.75 : camDir;
+  camDir = camSnap ? 0 : camDir + (want - camDir) * (1 - Math.exp(-dt / 0.55));
+  const d = V(Math.sin(camDir), 0, -Math.cos(camDir)), r = V(Math.cos(camDir), 0, Math.sin(camDir)); let eye, look;
+  if (S.cam === 1) { eye = P.clone().addScaledVector(r, 6.5).addScaledVector(d, 0.5); eye.y = Math.max(P.y + 1.1, terrain.height(eye.x, eye.z) + 0.8); look = P.clone().add(V(0, 0.75, 0)); }
+  else if (S.cam === 2) { eye = P.clone().addScaledVector(b.n, 1.5); look = eye.clone().addScaledVector(d, 6); look.y = terrain.height(look.x, look.z) + 0.7; }
+  else {                                                     // follow only about half of the slope angle: the horizon stays in view and steep runs visibly fall away
+    eye = P.clone().addScaledVector(d, -4.7 - vh * 0.05); eye.y = Math.max(terrain.height(eye.x, eye.z) + 2, P.y + 1.6);
+    const gx = P.clone().addScaledVector(d, 7), fallAway = Math.atan2(P.y - terrain.height(gx.x, gx.z), 7), pitch = 0.13 + 0.55 * fallAway;
+    camPitch = camSnap ? pitch : camPitch + (pitch - camPitch) * (1 - Math.exp(-dt / 0.35)); look = eye.clone().addScaledVector(d, 6).add(V(0, -6 * Math.tan(camPitch), 0));
+  }
+  camPos.lerp(eye, camSnap || S.cam ? 1 : 1 - Math.exp(-dt / 0.07)); camSnap = false; cam.position.copy(camPos); cam.lookAt(S.cam ? look : look.sub(eye).add(camPos)); rider.group.visible = S.cam !== 2;
+  const f = 56 + Math.min(18, vh * 0.7); if (Math.abs(cam.fov - f) > 0.05) { cam.fov += (f - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
+}
+let last = performance.now(), idle = 0, stateT = 0, wasMode = '';
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (S.playing) {
+    if (S.demo) bot.update(); else input.update(dt, now, sim.input);
+    sim.update(dt); if (!S.done) { S.time += dt; S.vmax = Math.max(S.vmax, sim.speed); if (sim.mode() === 'carve') S.carve += dt; }
+    for (const e of sim.events.splice(0)) {
+      if (e.type === 'fall') { S.falls++; toast(WHY[e.why]); buzz(200); }
+      if (e.type === 'land') { toast(`腾空 ${e.time.toFixed(2)} s`, 900); buzz(clamp(e.impact * 25, 20, 150)); }
+    }
+    const m = sim.mode(); if (m !== wasMode && (m === 'side' || m === 'skid')) buzz(18); wasMode = m;
+    if (sim.speed < 0.3 && !sim.fallen && !S.done && !S.demo) { if ((idle += dt) > 4) { idle = -6; toast('把手机放平、压板头，板头会往山下落', 2600); } } else idle = 0;
+    if ((stateT += dt) > 0.25) { stateT = 0; host.send({ t: 'state', kmh: sim.speed * 3.6, text: MODE[m] }); }
+    if (!S.done && -sim.pos[2] >= terrain.run.len) { S.done = true; $('res').innerHTML = [['用时', S.time.toFixed(1) + ' s'], ['最高速度', (S.vmax * 3.6).toFixed(0) + ' km/h'], ['刻滑时间占比', (S.carve / S.time * 100).toFixed(0) + '%'], ['摔倒', S.falls + ' 次']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('done').hidden = false; }
+    track.add(sim);
+  }
+  const b = rider.update(sim, dt || 0.016, S.stance); spray.update(sim, S.playing ? dt : 0, b); sky.follow(b.P); camera(dt || 0.016, b); sound.update(sim, S.playing);
+  const show = S.force && S.playing && !sim.fallen, n = sim.out.n, c = b.P.clone().addScaledVector(b.n, 0.9);
+  const set = (a, v, k) => { const l = v.length() * k; a.visible = show && l > 0.08; if (a.visible) { a.position.copy(c); a.setDirection(v.clone().normalize()); a.setLength(l, 0.2, 0.12); } };
+  set(arrows[0], V(...sim.vel), 0.15); set(arrows[1], V(-0, -1, 0), 1.2); set(arrows[2], b.n.clone().multiplyScalar(sim.out.load).addScaledVector(b.R, sim.out.latG), 1.2);
+  if (S.playing) hud(dt); renderer.render(scene, cam);
+}
+load('green'); paint(); requestAnimationFrame(frame);
+if (q.has('debug')) window.__ski = { S, get sim() { return sim; }, input, host, load, play, scene, cam, paint };

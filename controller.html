@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10243a"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>手机单板 · RealSki</title><link rel="stylesheet" href="css/controller.css"></head><body>
+<header><span id="conn">未连接</span><span id="rtt"></span></header>
+<main id="setup">
+  <h1>手机就是你的单板</h1>
+  <label id="room-row">房间码 <input id="room" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="电脑上显示的 6 位"></label>
+  <fieldset><legend>站姿</legend><div class="seg" id="stance"><button data-v="regular" class="on">左脚在前</button><button data-v="goofy">右脚在前</button></div></fieldset>
+  <fieldset><legend>握法</legend><div class="seg" id="grip"><button data-v="portrait" class="on">竖着平托</button><button data-v="landscape">横着双手握</button></div></fieldset>
+  <p id="grip-help"></p>
+  <button id="go" class="big">开始</button>
+  <p id="err" role="alert"></p>
+</main>
+<main id="play" hidden>
+  <div id="pad"><div id="board"><i></i><i></i></div><b id="l">左刃</b><b id="r">右刃</b></div>
+  <p id="read">—</p><p id="state"></p>
+  <button id="cal" class="big">把当前姿势设为放平</button>
+  <div class="row"><button id="restart">回到起点</button><button id="touch">改用触屏</button></div>
+</main>
+<script type="module" src="src/controller.js"></script></body></html>
