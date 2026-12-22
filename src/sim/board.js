@@ -23,6 +23,7 @@ export const DEFAULTS = {
   assist: 0.35,                 // 0..1 rider steering into the turn that the edge asks for
   guard: true,                  // rider keeps the board flat while it still slides sideways onto the new edge (off = you can catch an edge)
   falls: true,
+  wobble: 1.5,                  // how quickly rough riding costs balance (0 = never)
 };
 const NS = 13;                  // contact stations
 
@@ -37,7 +38,7 @@ export class BoardSim {
     this.pos = [x, this.t.height(x, z), z];
     const n = this.t.normal(x, z), f = this._axes(n).f;
     this.vel = f.map((c) => c * speed);
-    this.air = false; this.airTime = 0; this.fallen = 0; this.catchT = 0; this.time = 0; this.acc = 0; this.dist = 0;
+    this.air = false; this.airTime = 0; this.fallen = 0; this.catchT = 0; this.unstable = 0; this.blame = {}; this.cmdF = this.input.edge; this.time = 0; this.acc = 0; this.dist = 0;
     this.events = []; this.out = { load: 1, slip: 0, fwd: speed, latG: 0, gripUse: 0, spray: 0, n };
   }
   _axes(n) {
@@ -48,7 +49,29 @@ export class BoardSim {
   get speed() { return Math.hypot(...this.vel); }
   update(dt) { this.acc = Math.min(this.acc + dt, 0.1); const h = 1 / 500; while (this.acc >= h) { this.step(h); this.acc -= h; } }
 
-  fall(why) { if (this.fallen > 0) return; this.fallen = 1e-6; this.yawRate *= 0.3; this.events.push({ type: 'fall', why }); }
+  // Balance: rough riding adds to `unstable` (0..1), smooth riding brings it back. At 1 the rider goes down.
+  _upset(why, amount) {
+    const a = amount * this.p.wobble; if (!(a > 0) || this.fallen > 0) return;
+    this.unstable += a; this.blame[why] = (this.blame[why] || 0) + a;
+  }
+  _balance(dt, v, press) {
+    const { input } = this, o = this.out, over = (x, a, b) => clamp((x - a) / (b - a), 0, 1.5);
+    const prev = this.cmdF; this.cmdF += (input.edge - this.cmdF) * Math.min(1, dt / 0.04);
+    const rate = Math.abs(this.cmdF - prev) / dt / D, fast = smooth(3, 8, v), cmd = this.switch * input.edge;
+    const angle = Math.atan2(Math.abs(o.slip), Math.abs(o.fwd)) / D;
+    this._upset('jerk', dt * 1.8 * fast * over(rate, 230, 480));                                             // snatching the board over
+    if (Math.abs(cmd) > 14 * D) this._upset('edge', dt * 1.5 * over(o.slip * Math.sign(cmd), 2, 5));         // new edge set while still sliding sideways
+    this._upset('skid', dt * 0.75 * over(angle, 35, 70) * over(v, 7, 14));                                   // long sideways slide at speed
+    this._upset('back', dt * 0.9 * over(-press, 0.4, 0.9) * over(v, 5, 11));                                 // sitting on the tail
+    this._upset('nose', dt * 0.8 * over(press, 0.8, 1) * over(v, 9, 15));                                    // hanging over the nose
+    if (Math.abs(this.edge) < 5 * D) this._upset('flat', dt * 0.55 * over(v, 17, 25));                       // running a flat base too fast
+    const heal = Math.exp(-dt / 1.5); this.unstable = Math.max(0, this.unstable - 0.3 * dt);
+    for (const k in this.blame) this.blame[k] *= heal;
+    this._topple();
+  }
+  _topple() { if (this.p.falls && this.unstable >= 1) this.fall(Object.entries(this.blame).sort((a, b) => b[1] - a[1])[0]?.[0] || 'jerk'); }
+
+  fall(why) { if (this.fallen > 0) return; this.fallen = 1e-6; this.unstable = 0; this.blame = {}; this.yawRate *= 0.3; this.events.push({ type: 'fall', why }); }
 
   step(dt) {
     const { p, t, input } = this; this.time += dt;
@@ -127,6 +150,8 @@ export class BoardSim {
     this.lean += (Math.atan(ratio) - this.lean) * Math.min(1, dt / 0.12);     // rider stays in line with the resultant force
     const o = this.out; o.load = N / G; o.slip = slipSum; o.fwd = vf; o.latG = Fr / G; o.gripUse = Math.abs(Fr) / Math.max(cap, 1e-3); o.spray = diss; o.n = n;
 
+    this._balance(dt, v, press);
+
     // Catching an edge: sliding sideways onto the engaged edge
     const into = slipSum * sg;
     if (into > 2.2 && ath > 9 * D) this.catchT += dt; else this.catchT = Math.max(0, this.catchT - dt * 2);
@@ -157,7 +182,10 @@ export class BoardSim {
       const n = t.normal(this.pos[0], this.pos[2]), into = -dot(this.vel, n);
       this.vel = this.vel.map((c, i) => c + n[i] * into); this.pos[1] = h; this.air = false;
       if (this.airTime > 0.15) this.events.push({ type: 'land', impact: into, time: this.airTime });
-      if (p.falls && into > 7) this.fall('landing');
+      // landing hard, or with the board across the direction of travel
+      const vh = Math.hypot(this.vel[0], this.vel[2]), c = Math.abs(this.vel[0] * Math.sin(this.heading) - this.vel[2] * Math.cos(this.heading)) / (vh || 1);
+      if (this.airTime > 0.15) this._upset('landing', clamp(into / 8, 0, 1) + 0.9 * smooth(0.95, 0.6, c) * smooth(4, 9, vh));
+      if (p.falls && into > 7) this.fall('landing'); else this._topple();
     }
   }
   _tumble(dt, n) {
@@ -169,7 +197,7 @@ export class BoardSim {
     this._move(dt); this.pos[1] = this.t.height(this.pos[0], this.pos[2]);
     if (this.fallen > 1.6 && v < 1.2 || this.fallen > 5) {
       if (this.t.offPiste(this.pos[0], this.pos[2]) > 2) { this.pos[0] = this.t.center(-this.pos[2]); this.pos[1] = this.t.height(this.pos[0], this.pos[2]); }
-      this.fallen = 0; this.vel = [0, 0, 0]; this.heading = 0; this.yawRate = 0; this.switch = 1; this.edge = this.lean = 0; this.events.push({ type: 'up' });
+      this.fallen = 0; this.cmdF = this.input.edge; this.vel = [0, 0, 0]; this.heading = 0; this.yawRate = 0; this.switch = 1; this.edge = this.lean = 0; this.events.push({ type: 'up' });
     }
   }
   // what the board is doing, for HUD and sound

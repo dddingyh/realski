@@ -40,25 +40,30 @@ export function makeRider(scene) {
     const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
     return [a.clone().addScaledVector(d, x).addScaledVector(p, h), a.clone().addScaledVector(d, L)];
   }
-  const st = { crouch: 0.78, lean: 0, wind: 0, face: 1, k: 0 };
+  const st = { t: 0, up: 0, edge: 0, press: 0, sway: 0, crouch: 0.78, lean: 0, wind: 0, face: 1, k: 0 };
   // s: BoardSim, face: +1 regular (chest to the right), -1 goofy
   function update(s, dt, face) {
     const n = V(...s.t.normal(s.pos[0], s.pos[2])), ax = s._axes(n.toArray()), F = V(...ax.f), R = V(...ax.r), P = V(...s.pos);
     const ease = (k) => 1 - Math.exp(-dt / k), fell = s.fallen > 0;
     st.k += ((fell ? 1 : 0) - st.k) * ease(0.15);
-    st.crouch += ((s.air ? 0.62 : Math.min(0.8, Math.max(0.52, 0.86 - 0.1 * s.out.load - 0.004 * s.speed - 0.1 * Math.abs(s.lean)))) - st.crouch) * ease(0.12);
+    // Body language is deliberately larger than the physics needs: stand tall between turns, sink deep into them.
+    st.t += dt; st.edge += (s.edge - st.edge) * ease(0.09); st.press += (s.pitch * 180 / Math.PI / 30 - st.press) * ease(0.1);
+    const deep = Math.min(1, Math.abs(st.edge) / 0.85), moving = Math.min(1, s.speed / 5), shaky = fell ? 0 : Math.max(0, (s.unstable - 0.2) / 0.8), wob = Math.sin(st.t * 11) * shaky;
+    const tall = s.air ? 0.5 : 0.86 - 0.36 * deep * (0.4 + 0.6 * moving) - 0.12 * Math.max(0, s.out.load - 1) - 0.09 * Math.abs(st.press) - 0.004 * s.speed;
+    st.crouch += (Math.min(0.86, Math.max(0.42, tall)) - st.crouch) * ease(0.1);
     st.wind += (Math.max(-1, Math.min(1, s.input.twist + s.yawRate * 0.15)) - st.wind) * ease(0.15);
     const e = s.edge, bUp = n.clone().multiplyScalar(Math.cos(e)).addScaledVector(R, Math.sin(e)), bR = R.clone().multiplyScalar(Math.cos(e)).addScaledVector(n, -Math.sin(e));
     const base = P.clone().addScaledVector(n, 0.135 * Math.abs(Math.sin(e)) + 0.01);
     if (fell) base.addScaledVector(n, 0.12 * st.k);
     board.position.copy(base); const X = V().crossVectors(bUp, F); basis(board, X, bUp, F);   // x = up cross forward (left), symmetric shape
-    const lean = s.lean, up = n.clone().multiplyScalar(Math.cos(lean)).addScaledVector(R, Math.sin(lean));
+    st.lean += (Math.max(-1.12, Math.min(1.12, s.lean * (1 + 0.3 * moving))) - st.lean) * ease(0.05);
+    const lean = st.lean + wob * 0.16, up = n.clone().multiplyScalar(Math.cos(lean)).addScaledVector(R, Math.sin(lean));
     if (st.k > 0.01) { const roll = s.fallen * Math.min(6, s.speed) * 0.5; up.multiplyScalar(1 - st.k * 0.95).addScaledVector(R, -face * st.k * Math.cos(roll)).addScaledVector(n, st.k * 0.25 * Math.sin(roll) + 0.1 * st.k).normalize(); }
-    const press = s.pitch * 180 / Math.PI / 30, H = base.clone().addScaledVector(up, st.crouch + 0.05).addScaledVector(F, press * 0.17).addScaledVector(R, -face * 0.06);
+    const press = st.press, H = base.clone().addScaledVector(up, st.crouch + 0.05).addScaledVector(F, press * 0.27 + Math.cos(st.t * 8) * shaky * 0.09).addScaledVector(R, -face * 0.06);
     if (st.k > 0.01) H.y = Math.max(H.y, s.t.height(H.x, H.z) + 0.16);
     const nose = F.clone().multiplyScalar(s.switch);
-    const tUp = up.clone().addScaledVector(Y, 0.45 * (1 - st.k)).addScaledVector(R, face * 0.3).addScaledVector(nose, 0.1).normalize();
-    const chest = R.clone().multiplyScalar(face * 0.8).addScaledVector(nose, 0.62 + 0.3 * st.wind * face).addScaledVector(R, st.wind * 0.3); chest.addScaledVector(tUp, -chest.dot(tUp)).normalize();
+    const tUp = up.clone().addScaledVector(Y, 0.45 * (1 - st.k)).addScaledVector(R, face * (0.24 + 0.22 * deep) + wob * 0.45).addScaledVector(F, press * 0.3).addScaledVector(nose, 0.1).normalize();
+    const chest = R.clone().multiplyScalar(face * 0.8).addScaledVector(nose, 0.62 + 0.55 * st.wind * face + 0.25 * deep).addScaledVector(R, st.wind * 0.5); chest.addScaledVector(tUp, -chest.dot(tUp)).normalize();
     const side = V().crossVectors(tUp, chest).normalize();   // wearer's left
     torso.position.copy(H); basis(torso, side, tUp, chest);
     const neck = H.clone().addScaledVector(tUp, 0.53), look = nose.clone().addScaledVector(chest, 0.25), hUp = tUp.clone().addScaledVector(Y, 0.6).normalize(); look.addScaledVector(hUp, -look.dot(hUp)).normalize();
@@ -69,10 +74,14 @@ export function makeRider(scene) {
       const [knee, end] = bend(foot, hip, SHIN, THIGH, R.clone().multiplyScalar(face).addScaledVector(F, 0.35 * w));
       place(l.shin, foot, knee); place(l.thigh, knee, end); l.boot.position.copy(foot).addScaledVector(bUp, -0.03).addScaledVector(bR, face * 0.02); l.boot.quaternion.setFromUnitVectors(Y, bR);
     });
-    const spread = 0.42 + 0.12 * Math.min(1, Math.abs(s.edge) * 1.2) + (s.air ? 0.1 : 0);
+    const spread = 0.46 + 0.14 * deep + (s.air ? 0.12 : 0) + 0.1 * shaky, inner = Math.sign(st.edge) || 1, flail = Math.max(shaky, st.k * Math.min(1, s.speed / 3));
     arms.forEach((a, i) => {
       const w = i ? -1 : 1, sh = H.clone().addScaledVector(tUp, 0.4).addScaledVector(side, 0.2 * w);
-      const hand = sh.clone().addScaledVector(side, spread * 0.8 * w).addScaledVector(chest, 0.2 + 0.12 * st.wind * w).addScaledVector(tUp, -0.2 + 0.25 * st.k);
+      const hand = sh.clone().addScaledVector(side, spread * 0.8 * w).addScaledVector(chest, 0.16 + 0.26 * st.wind * w).addScaledVector(tUp, -0.16 + 0.25 * st.k);
+      // inside hand reaches for the snow, outside hand comes up for balance; arms windmill when balance goes
+      const inside = side.dot(R) * w * inner; hand.addScaledVector(Y, -0.42 * deep * moving * inside);
+      hand.addScaledVector(tUp, 0.4 * flail * Math.sin(st.t * 13 + i * 2.6)).addScaledVector(chest, 0.3 * flail * Math.cos(st.t * 13 + i * 2.6));
+      hand.y = Math.max(hand.y, s.t.height(hand.x, hand.z) + 0.05);
       const [el, end] = bend(sh, hand, UARM, FARM, tUp.clone().multiplyScalar(-1).addScaledVector(chest, -0.5)); place(a.up, sh, el); place(a.fore, el, end); a.hand.position.copy(end);
     });
     return { F, R, n, P, bR };

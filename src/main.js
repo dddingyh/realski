@@ -16,11 +16,11 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1
 const arrows = [0xd8432b, 0x2166a8, 0x1d8a4e].map((c) => { const a = new THREE.ArrowHelper(V(0, 1, 0), V(), 1, c, 0.22, 0.13); a.visible = false; for (const o of [a.line, a.cone]) { o.material.depthTest = false; o.renderOrder = 5; } scene.add(a); return a; });
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
-const S = { run: 'green', snow: 'groomed', playing: false, demo: false, cam: 0, force: false, stance: 1, time: 0, vmax: 0, falls: 0, carve: 0, done: false };
+const S = { run: 'green', snow: 'groomed', wobble: 1.5, playing: false, demo: false, cam: 0, force: false, stance: 1, time: 0, vmax: 0, falls: 0, carve: 0, done: false };
 let world, terrain, sim, bot, camDir = 0, camPitch = 0, camPos = V(), camSnap = true;
 function load(id) { world?.dispose(); S.run = id; terrain = makeTerrain(id); world = buildWorld(scene, terrain); restart(); }
 function restart() {
-  sim = new BoardSim(terrain, { snow: S.snow, params: { assist: $('assist').value / 100, guard: $('guard').checked } });
+  sim = new BoardSim(terrain, { snow: S.snow, params: { assist: $('assist').value / 100, guard: $('guard').checked, wobble: S.wobble } });
   sim.reset({ speed: 1.5 }); bot = new Bot(sim); track.clear(); input.twist = 0; camSnap = true; camDir = 0;
   Object.assign(S, { time: 0, vmax: 0, falls: 0, carve: 0, done: false }); $('done').hidden = true;
 }
@@ -31,7 +31,8 @@ let toastT; const toast = (s, ms = 1300) => { $('toast').textContent = s; $('toa
 // menu
 for (const id in RUNS) { const b = document.createElement('button'); b.innerHTML = `${RUNS[id].name}<small>${RUNS[id].desc}</small>`; b.dataset.id = id; b.onclick = () => { load(id); paint(); }; $('runs').append(b); }
 for (const id in SNOW) { const b = document.createElement('button'); b.textContent = SNOW[id].name; b.dataset.id = id; b.onclick = () => { S.snow = id; paint(); }; $('snow').append(b); }
-function paint() { for (const [k, v] of [['runs', S.run], ['snow', S.snow]]) for (const b of $(k).children) { b.classList.toggle('on', b.dataset.id === v); b.setAttribute('aria-pressed', b.dataset.id === v); } }
+for (const [v, t] of [[0, '不会失衡'], [1.5, '普通'], [2, '严格']]) { const b = document.createElement('button'); b.textContent = t; b.dataset.id = v; b.onclick = () => { S.wobble = v; paint(); }; $('wobble').append(b); }
+function paint() { for (const [k, v] of [['runs', S.run], ['snow', S.snow], ['wobble', String(S.wobble)]]) for (const b of $(k).children) { b.classList.toggle('on', b.dataset.id === v); b.setAttribute('aria-pressed', b.dataset.id === v); } }
 for (const id of ['assist', 'gain']) $(id).oninput = () => { $(id).nextElementSibling.textContent = $(id).value + '%'; if (id === 'gain') input.gain = $(id).value / 100; };
 $('start').onclick = () => play(false); $('demo').onclick = () => play(true); $('again').onclick = () => play(S.demo); $('tomenu').onclick = $('b-menu').onclick = menu; $('b-re').onclick = restart;
 const nextCam = () => { S.cam = (S.cam + 1) % 3; camSnap = true; }; const force = () => { S.force = !S.force; }; $('b-cam').onclick = nextCam; $('b-force').onclick = force;
@@ -55,13 +56,14 @@ const host = createRemoteHost({
 if (!isSecureContext || location.hostname === 'localhost') { const p = document.createElement('p'); p.textContent = '当前是本地地址，手机体感要用 HTTPS 网址打开本页。'; $('net').after(p); }
 const buzz = (...pattern) => host.send({ t: 'haptic', pattern });
 
-const MODE = { stop: '停住', flat: '平板直滑', carve: '刻滑', skid: '搓雪', side: '横滑刹车', air: '腾空', fall: '摔倒' }, WHY = { edge: '卡刃！', tree: '撞树了', landing: '落地太重' };
+const MODE = { stop: '停住', flat: '平板直滑', carve: '刻滑', skid: '搓雪', side: '横滑刹车', air: '腾空', fall: '摔倒' }, WHY = { edge: '卡刃了：板还横着就换刃', tree: '撞树了', landing: '落地没站稳', jerk: '动作太猛，失去平衡', skid: '高速横滑太久，失控了', back: '重心太靠后', nose: '重心太靠前，栽了', flat: '速度太快，板太平' };
 function hud(dt) {
   const s = sim, o = s.out, m = s.mode(), n = o.n || [0, 1, 0], slope = Math.acos(clamp(n[1], -1, 1)) * D, e = s.edge * D, toe = e * S.stance > 0;
   $('speed').firstChild.textContent = (s.speed * 3.6).toFixed(0); $('mode').textContent = MODE[m];
   $('d-slope').textContent = slope.toFixed(0) + '°'; $('d-edge').textContent = Math.abs(e) < 3 ? '放平' : `${toe ? '前刃' : '后刃'} ${Math.abs(e).toFixed(0)}°`;
   $('d-slip').textContent = s.speed < 0.5 || s.air || s.fallen ? '—' : Math.min(90, Math.atan2(Math.abs(o.slip), Math.abs(o.fwd)) * D).toFixed(0) + '°'; $('d-g').textContent = Math.hypot(o.load, o.latG).toFixed(1) + ' G';
   const u = $('grip').querySelector('u'); u.style.width = clamp(o.gripUse, 0, 1) * 100 + '%'; u.classList.toggle('hot', o.gripUse > 0.93);
+  const bal = $('bal').querySelector('u'); bal.style.width = (s.fallen ? 0 : clamp(1 - s.unstable, 0, 1)) * 100 + '%'; bal.classList.toggle('hot', s.unstable > 0.55);
   $('prog').firstChild.style.backgroundSize = clamp(-s.pos[2] / terrain.run.len, 0, 1) * 100 + '% 100%'; $('prog').lastChild.textContent = `${S.time.toFixed(1)} s`;
   // left: slope in profile with the rider. right: board from above, travel direction (red) vs board
   const g = $('diag').getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 220, 110); g.lineCap = 'round';
@@ -85,17 +87,18 @@ function camera(dt, b) {
   camPos.lerp(eye, camSnap || S.cam ? 1 : 1 - Math.exp(-dt / 0.07)); camSnap = false; cam.position.copy(camPos); cam.lookAt(S.cam ? look : look.sub(eye).add(camPos)); rider.group.visible = S.cam !== 2;
   const f = 56 + Math.min(18, vh * 0.7); if (Math.abs(cam.fov - f) > 0.05) { cam.fov += (f - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
 }
-let last = performance.now(), idle = 0, stateT = 0, wasMode = '';
+let last = performance.now(), idle = 0, stateT = 0, wasMode = '', wasShaky = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (S.playing) {
-    if (S.demo) bot.update(); else input.update(dt, now, sim.input);
+    if (S.demo) bot.update(dt * 500); else input.update(dt, now, sim.input);
     sim.update(dt); if (!S.done) { S.time += dt; S.vmax = Math.max(S.vmax, sim.speed); if (sim.mode() === 'carve') S.carve += dt; }
     for (const e of sim.events.splice(0)) {
-      if (e.type === 'fall') { S.falls++; toast(WHY[e.why]); buzz(200); }
+      if (e.type === 'fall') { S.falls++; toast(WHY[e.why], 2200); buzz(200); }
       if (e.type === 'land') { toast(`腾空 ${e.time.toFixed(2)} s`, 900); buzz(clamp(e.impact * 25, 20, 150)); }
     }
     const m = sim.mode(); if (m !== wasMode && (m === 'side' || m === 'skid')) buzz(18); wasMode = m;
+    const shaky = sim.unstable > 0.55; if (shaky && !wasShaky) { buzz(30, 40, 30, 40, 30); toast('要摔了，稳住！', 700); } wasShaky = sim.unstable > (wasShaky ? 0.35 : 0.55);
     if (sim.speed < 0.3 && !sim.fallen && !S.done && !S.demo) { if ((idle += dt) > 4) { idle = -6; toast('把手机放平、压板头，板头会往山下落', 2600); } } else idle = 0;
     if ((stateT += dt) > 0.25) { stateT = 0; host.send({ t: 'state', kmh: sim.speed * 3.6, text: MODE[m] }); }
     if (!S.done && -sim.pos[2] >= terrain.run.len) { S.done = true; $('res').innerHTML = [['用时', S.time.toFixed(1) + ' s'], ['最高速度', (S.vmax * 3.6).toFixed(0) + ' km/h'], ['刻滑时间占比', (S.carve / S.time * 100).toFixed(0) + '%'], ['摔倒', S.falls + ' 次']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('done').hidden = false; }
