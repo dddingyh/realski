@@ -11,6 +11,8 @@
     <dl><dt>脚下坡度</dt><dd id="d-slope"></dd><dt>立刃</dt><dd id="d-edge"></dd><dt>侧滑角</dt><dd id="d-slip"></dd><dt>腿部负荷</dt><dd id="d-g"></dd></dl>
     <div id="grip" class="bar"><span>抓雪力占用</span><i><u></u></i></div><div id="bal" class="bar"><span>平衡</span><i><u></u></i></div></div>
   <div id="prog"><i></i><span></span></div>
+  <div id="nav-open"><canvas id="mini" width="260" height="260" role="button" aria-label="打开雪场地图"></canvas><b id="where"></b></div>
+  <button id="act" hidden></button>
   <div id="phone"></div>
   <nav><button id="b-menu">菜单<kbd> Esc</kbd></button><button id="b-re">重来<kbd> R</kbd></button><button id="b-cam">视角<kbd> V</kbd></button><button id="b-cal" class="only-hh">重设放平</button><button id="b-force">受力<kbd> F</kbd></button></nav>
 </div>
@@ -20,6 +22,7 @@
   <div class="only-hh"><p id="how"></p><p class="tip">先打开手机的“竖屏锁定”，免得转弯时屏幕跟着翻。<button id="b-touch"></button></p></div>
   <h2>雪道</h2><div id="runs"></div>
   <div class="seg look"><button id="v-map">看全山</button><button id="v-man">看人物</button></div>
+  <h2>人物</h2><div class="seg" id="who"></div>
   <h2>雪质</h2><div class="seg" id="snow"></div>
   <h2>摔倒</h2><div class="seg" id="wobble"></div>
   <label class="chk"><input type="checkbox" id="guard" checked> 换刃保护 <small>关掉后，横滑时立错刃会立刻卡刃摔倒</small></label>
@@ -31,6 +34,8 @@
   <h2>连接手机</h2><canvas id="qr"></canvas><p id="room"></p><p id="net"></p>
   <h2>键盘</h2><p>← → 立刃，↑ ↓ 重心前后，Q E 拧板</p>
 </aside></section>
-<div id="viewer" hidden><b id="v-name"></b><span>拖动旋转</span><button id="v-back">返回</button></div>
+<div id="busy" hidden>正在载入雪场…</div>
+<section id="mapbox" hidden><header><b>点一条雪道，从那里开始</b><button id="map-x">关闭</button></header><div><canvas id="bigmap"></canvas><div id="plist"></div></div><small>地图数据 © OpenStreetMap 贡献者（ODbL，经 Overture Maps）。高程 Copernicus GLO-30 © DLR / Airbus，由欧盟与 ESA 提供。树木 Meta / WRI Canopy Height（CC BY 4.0）。雪道宽度为估计值；非雪场官方产品，不能用于真实滑行导航。</small></section>
+<div id="viewer" hidden><b id="v-name"></b><span>拖动旋转</span><button id="v-swap">换人物</button><button id="v-back">返回</button></div>
 <section id="done" hidden><h1>到达终点</h1><dl id="res"></dl><button id="again">再滑一次</button><button id="tomenu">选雪道</button></section>
 <script type="module" src="src/main.js"></script></body></html>

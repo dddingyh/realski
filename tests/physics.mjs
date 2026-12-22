@@ -47,7 +47,7 @@ for (const a of [12, 20, 30]) for (const v of [3, 6, 9]) {   // sideways at spee
   r = why(18, {}, { speed: 12 }, 5, (q) => { q.input.pitch = -28 * D; }); ok('sitting back at speed: falls', r[0] === 'back', r);
   r = why(25, {}, { speed: 20 }, 8, () => {}); ok('straight-lining too fast: falls', r[0] === 'flat', r);
   r = why(12, {}, { speed: 9 }, 12, (q, t) => { q.input.edge = 45 * D * Math.sin(t * 1.6); }); ok('smooth linked turns: no fall', !r[0] && r[1] < 0.6, r); }
-for (const id in RUNS) for (const snow of ['groomed', 'powder', 'ice']) {
+for (const id in RUNS) if (!RUNS[id].open) for (const snow of ['groomed', 'powder', 'ice']) {
   const s = new BoardSim(makeTerrain(id), { snow }), b = new Bot(s); let falls = 0, t = 0, vm = 0, air = 0, gm = 0, off = 0, pk = 0; const modes = {};
   while (-s.pos[2] < RUNS[id].len && t < 500) { b.update(); s.step(0.002); t += 0.002; vm = Math.max(vm, s.speed); pk = Math.max(pk, s.unstable); gm = Math.max(gm, s.out.load); off = Math.max(off, s.t.offPiste(s.pos[0], s.pos[2])); const m = s.mode(); modes[m] = (modes[m] || 0) + 0.002; for (const e of s.events.splice(0)) { if (e.type === 'fall') falls++; if (e.type === 'land') air++; } }
   ok(`bot rides ${id}/${snow}`, t < 500 && (snow === 'ice' || falls === 0), `t=${t.toFixed(0)}s vmax=${(vm * 3.6).toFixed(0)}km/h falls=${falls} jumps=${air} wobble=${pk.toFixed(2)} off=${off.toFixed(1)}m ` + Object.entries(modes).map(([k, v]) => k + ':' + (v / t * 100).toFixed(0) + '%').join(' '));

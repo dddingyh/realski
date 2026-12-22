@@ -1,14 +1,14 @@
 // Snow surface, trees, markers, sky, track and spray.
 import * as THREE from '../../vendor/three/three.module.min.js';
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-function canvasTex(w, h, fn, repeat) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export function canvasTex(w, h, fn, repeat) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 const corduroy = () => canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#f3f7fb'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 16; i++) { const x = i * 16; const l = g.createLinearGradient(x, 0, x + 16, 0); l.addColorStop(0, '#fff'); l.addColorStop(0.6, '#e9f0f7'); l.addColorStop(0.85, '#cbd9e7'); l.addColorStop(1, '#fff'); g.fillStyle = l; g.fillRect(x, 0, 16, h); }
   for (let i = 0; i < 900; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.5)' : 'rgba(170,190,212,.25)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
 }, true);
 
-const GN = `
+export const GN = `
 float hh(vec3 p){p=fract(p*.3183099+vec3(.1,.17,.13));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}`;
 // Snow with drifts and glitter; rock shows through where the ground is steep (rock = 0..1: how readily)
@@ -25,13 +25,13 @@ function snowMaterial(opts, rock) {
   };
   m.customProgramCacheKey = () => 'snow' + rock; return m;
 }
-const geoFrom = (pos, nor, uv, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (idx) g.setIndex(idx); if (!nor) g.computeVertexNormals(); return g; };
+export const geoFrom = (pos, nor, uv, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (idx) g.setIndex(idx); if (!nor) g.computeVertexNormals(); return g; };
 // Merge simple geometries (with matrices) into one
-function merge(list) { const pos = [], nor = [], v = new THREE.Vector3(); for (const [g0, m] of list) { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, n = g.attributes.normal, nm = new THREE.Matrix3().getNormalMatrix(m); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); } } return geoFrom(pos, nor); }
-const mx = (x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(sx, sy, sz));
+export function merge(list) { const pos = [], nor = [], v = new THREE.Vector3(); for (const [g0, m] of list) { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, n = g.attributes.normal, nm = new THREE.Matrix3().getNormalMatrix(m); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); } } return geoFrom(pos, nor); }
+export const mx = (x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(sx, sy, sz));
 
 // Spruce, height 1: drooping tiers of separate branches, snow lying on the upper side
-function treeGeo(tiers, br, seed) {
+export function treeGeo(tiers, br, seed) {
   const pos = [], col = []; let q = seed; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647, tri = (a, b, c, ca, cb, cc) => { pos.push(...a, ...b, ...c); col.push(...ca, ...cb, ...cc); };
   const G = [0.018, 0.045, 0.03], G2 = [0.035, 0.085, 0.05], S = [0.80, 0.86, 0.93], S2 = [0.5, 0.58, 0.66];
   for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, b = (i + 1) / 6 * 6.283, w = [0.055, 0.035, 0.022], r = 0.018; tri([Math.cos(a) * r, 0, Math.sin(a) * r], [Math.cos(a) * r * 0.7, 0.3, Math.sin(a) * r * 0.7], [Math.cos(b) * r, 0, Math.sin(b) * r], w, w, w); }
@@ -127,7 +127,7 @@ export function buildWorld(scene, t, { treeNear = 95 } = {}) {
   };
 }
 
-const SUN = V(45, 42, -30).normalize(), HORIZON = 0xd3e2ee;
+export const SUN = V(45, 42, -30).normalize(); const HORIZON = 0xd3e2ee;
 export function buildSky(scene, shadow = 2048) {
   scene.background = new THREE.Color(HORIZON); scene.fog = new THREE.Fog(HORIZON, 90, 520);
   scene.add(new THREE.HemisphereLight(0xcfe2fa, 0xc3d2e4, 1.6));
@@ -151,7 +151,7 @@ export function buildSky(scene, shadow = 2048) {
       float tr=(1.-smoothstep(150.,430.,p.y+n*260.))*smoothstep(.36,.56,vn(vec3(p.xz/150.,3.))*.6+vn(vec3(p.xz/38.,5.))*.4);col=mix(col,wood*(.7+.5*c),tr*.8);gl_FragColor=vec4(mix(col,hz,k.z),1.);\n#include <colorspace_fragment>\n}` })); ranges.frustumCulled = false; scene.add(ranges);
   return {
     follow(p, cam) { sun.target.position.copy(p); sun.position.copy(p).addScaledVector(SUN, 68); dome.position.copy(cam); },
-    setRun(t, foot) { const M = !!t.run.mountain; ranges.position.set(0, foot - 12, -t.run.len / 2); scene.fog.near = M ? 160 : 90; scene.fog.far = M ? 5200 : 620; },
+    setRun(t, foot) { const M = !!t.run.mountain; SUN.copy(t.open ? V(-34, 34, 46) : V(45, 42, -30)).normalize(); ranges.visible = !t.open; if (t.open) { scene.fog.near = 260; scene.fog.far = 9500; return; } ranges.position.set(0, foot - 12, -t.run.len / 2); scene.fog.near = M ? 160 : 90; scene.fog.far = M ? 5200 : 620; },
   };
 }
 

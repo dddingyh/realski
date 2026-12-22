@@ -19,7 +19,7 @@ export class Input {
   // One-button stop for handheld play: swing the board across the hill on the edge already in use, then set that edge hard.
   _brake(dt, out) {
     const cur = this.e + this.k.e; if (!this.brake) { if (Math.abs(cur) > 4 * D) this.brakeSide = Math.sign(cur); return; }
-    const s = this.sim, hd = s ? s.heading - s.t.dir(-s.pos[2]) : 0, h = Math.abs(hd), w = this.brakeSide, turn = clamp((95 * D - hd * w) * 0.8, 0, 0.6), set = clamp(h / (70 * D), 0.25, 1);
+    const s = this.sim, hd = s ? Math.atan2(Math.sin(s.heading - s.t.heading(s.pos[0], s.pos[2])), Math.cos(s.heading - s.t.heading(s.pos[0], s.pos[2]))) : 0, h = Math.abs(hd), w = this.brakeSide, turn = clamp((95 * D - hd * w) * 0.8, 0, 0.6), set = clamp(h / (70 * D), 0.25, 1);
     out.edge += clamp(w * 46 * D * set - out.edge, -140 * D * dt, 140 * D * dt); out.pitch = 0; out.twist = w * turn;
   }
   phoneLive(now) { return now - this.phoneAt < 600; }

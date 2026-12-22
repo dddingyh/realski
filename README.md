@@ -36,9 +36,20 @@ python3 -m http.server 8000     # 打开 http://localhost:8000/ ，键盘可玩
 
 ## 雪场与人物
 
-- **整座山**（默认）：1750 m 长，落差约 500 m，从山顶经陡壁、林间窄道、中段雪道、波浪包滑到山脚村庄，旁边有运行的缆车。另有四条短雪道。
-- 菜单里的“看全山”“看人物”可以拖动旋转查看模型。
-- 所有模型都由代码生成。人物网格由 `tools/build_rider.mjs` 雕刻并绑定骨骼，输出 `assets/rider.bin`；改了脚本或 `src/view/rig.js` 后要重新运行 `node tools/build_rider.mjs`。
+- **北京南山 · 真实雪场**（默认）：用公开数据重建的真实地形、36 条雪道、3 条吊椅缆车和 20 条魔毯/拖牵。可以自由滑、坐缆车、滑道外；点小地图可从任意雪道开始。快捷键 `M` 地图，`Enter` 坐缆车 / 蹬板 / 快进。
+- **整座山**：虚构，1750 m 长，落差约 500 m。另有四条短雪道。
+- 人物有**卡通**和**写实**两种，菜单里切换。菜单里的“看全山”“看人物”可拖动旋转。
+- 人物由代码雕刻：`tools/build_rider.mjs`（写实）、`tools/build_toon.mjs`（卡通）、`tools/sdf.mjs`（公用），骨骼比例在 `src/view/rig.js`。改动后重新运行对应脚本。
+
+### 添加真实雪场
+
+在 `tools/build_resort.py` 的 `RESORTS` 里加一项（中心经纬度、范围、雪道宽度），运行 `python3 tools/build_resort.py <id>`，再到 `src/sim/terrain.js` 的 `RUNS` 加入口。数据来源与许可：
+
+- 雪道、缆车、建筑：OpenStreetMap 贡献者（ODbL），经 Overture Maps
+- 高程：Copernicus GLO-30，© DLR e.V. 2010–2014、© Airbus Defence and Space GmbH 2014–2018，由欧盟和 ESA 提供
+- 树木：Meta / WRI Canopy Height（CC BY 4.0）
+
+精度限制：高程网格 30 m，小起伏会被抹平，陡坡会比现实略缓；雪道宽度是按类型估计的；猫跳、波浪和跳台的形状是示意；默认全山有自然雪覆盖。不是雪场官方产品，不能用于真实滑行导航。
 
 ## 结构
 
@@ -55,7 +66,8 @@ python3 -m http.server 8000     # 打开 http://localhost:8000/ ，键盘可玩
 
 ```bash
 node tests/physics.mjs && node tests/fall_pose.mjs && node tests/attitude.test.mjs
-node tests/brake.mjs
+node tests/brake.mjs && node tests/resort.mjs
+node tests/e2e_resort.mjs     # 南山：缆车、地图、道外、手机性能
 node tests/e2e_handheld.mjs   # 只用手机的模式
 node tests/e2e.mjs            # 需要 Playwright + Chromium
 ```

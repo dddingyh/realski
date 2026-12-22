@@ -34,7 +34,7 @@ export class BoardSim {
     this.input = { edge: 0, pitch: 0, twist: 0 };
     this.reset();
   }
-  reset({ x = this.t.center(0), z = 0, heading = this.t.dir(-z), speed = 0 } = {}) {
+  reset({ x = this.t.center(0), z = 0, heading = this.t.heading(x, z), speed = 0 } = {}) {
     this.heading = heading; this.yawRate = 0; this.edge = 0; this.pitch = 0; this.lean = 0; this.switch = 1;
     this.pos = [x, this.t.height(x, z), z];
     const n = this.t.normal(x, z), f = this._axes(n).f;
@@ -165,6 +165,7 @@ export class BoardSim {
     if (p.falls) for (const q of this._near()) if (Math.hypot(q.x - this.pos[0], q.z - this.pos[2]) < q.r + 0.35 && v > 1.5) { this.vel = this.vel.map((c) => c * -0.15); this.fall('tree'); break; }
   }
   _near() {
+    if (this.t.nearTrees) { const k = Math.round(this.pos[0] / 4) + ':' + Math.round(this.pos[2] / 4); if (k !== this._nk) { this._nk = k; this._nl = this.t.nearTrees(this.pos[0], this.pos[2]); } return this._nl; }
     const k = Math.round(this.pos[2] / 5);
     if (k !== this._nk) { this._nk = k; this._nl = this.t.trees.filter((q) => Math.abs(q.z - this.pos[2]) < 9); }
     return this._nl;
@@ -197,8 +198,10 @@ export class BoardSim {
     this.out.spray = v; this.out.gripUse = 0; this.out.latG = 0; this.out.slip = 0;
     this._move(dt); this.pos[1] = this.t.height(this.pos[0], this.pos[2]);
     if (this.fallen > 1.6 && v < 1.2 || this.fallen > 5) {
-      if (this.t.offPiste(this.pos[0], this.pos[2]) > 2) { this.pos[0] = this.t.center(-this.pos[2]); this.pos[1] = this.t.height(this.pos[0], this.pos[2]); }
-      this.fallen = 0; this.cmdF = this.input.edge; this.vel = [0, 0, 0]; this.heading = this.t.dir(-this.pos[2]); this.yawRate = 0; this.switch = 1; this.edge = this.lean = 0; this.events.push({ type: 'up' });
+      if (!this.t.open && this.t.offPiste(this.pos[0], this.pos[2]) > 2) { this.pos[0] = this.t.center(-this.pos[2]); this.pos[1] = this.t.height(this.pos[0], this.pos[2]); }
+      if (this.t.near?.(this.pos[0], this.pos[2], 1.2)) {              // get up clear of whatever was hit
+        const h = this.t.heading(this.pos[0], this.pos[2]); search: for (const r of [2, 3.5, 5, 8]) for (const a of [0.9, -0.9, 0.4, -0.4, 1.6, -1.6, 2.6, -2.6]) { const x = this.pos[0] + Math.sin(h + a) * r, z = this.pos[2] - Math.cos(h + a) * r; if (!this.t.near(x, z, 1.2)) { this.pos = [x, this.t.height(x, z), z]; break search; } } }
+      this.fallen = 0; this.cmdF = this.input.edge; this.vel = [0, 0, 0]; this.heading = this.t.heading(this.pos[0], this.pos[2]); this.yawRate = 0; this.switch = 1; this.edge = this.lean = 0; this.events.push({ type: 'up' });
     }
   }
   // what the board is doing, for HUD and sound

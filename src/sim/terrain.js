@@ -6,6 +6,7 @@ export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); r
 // profile: [distance m, slope deg] knots, blended smoothly. rollers: [start, count, wavelength m, amplitude m]
 // mountain: a whole peak around the run (width and bends vary down the piste, steepness is measured along it)
 export const RUNS = {
+  nanshan: { name: '北京南山 · 真实雪场', desc: '真实地形、雪道和缆车，自由滑，可坐缆车、可滑道外', open: true },
   peak: { name: '整座山 · 山顶到山脚', desc: '落差约 500 米：山脊、陡壁、林道、波浪包、村庄', len: 1750, half: 18, bend: 0, mountain: true,
     profile: [[0, 5], [50, 11], [150, 15], [230, 26], [390, 28], [470, 15], [600, 11], [800, 13], [930, 19], [1090, 22], [1180, 11], [1320, 13], [1480, 11], [1640, 8], [1750, 3]],
     widths: [[0, 15], [140, 17], [240, 21], [420, 20], [520, 12], [820, 11], [930, 19], [1120, 22], [1200, 24], [1500, 30], [1750, 36]], rollers: [[1200, 4, 27, 0.4]],
@@ -92,11 +93,11 @@ export function makeTerrain(id) {
     }
     for (let i = 0; i < 46; i++) { const s = 20 + rnd() * 520, x = center(s) + (rnd() < 0.5 ? -1 : 1) * (half(s) + 5 + rnd() * 45), r = 0.6 + rnd() ** 2 * 2.6; trees.push({ x, z: -s, y: height(x, -s), r: r * 0.8, h: r, rock: true }); }
   }
-  return { id, run, height, normal, curveAccel, center, dir, half, offPiste, trees, lift, slopeAt };
+  return { id, run, height, normal, curveAccel, center, dir, half, offPiste, trees, lift, slopeAt, heading: (x, z) => dir(-z), track: (x, z, v) => ({ dir: dir(-z + v * 0.6), off: (x - center(-z)) / half(-z), half: half(-z) }) };
 }
 
 // Infinite constant slope, for tests
 export function planeTerrain(deg) {
   const t = Math.tan(deg * D), c = Math.cos(deg * D), s = Math.sin(deg * D);
-  return { run: { len: 1e9, half: 1e9 }, height: (x, z) => z * t, normal: () => [0, c, -s], curveAccel: () => 0, center: () => 0, dir: () => 0, half: () => 1e9, offPiste: () => 0, trees: [] };
+  return { run: { len: 1e9, half: 1e9 }, height: (x, z) => z * t, normal: () => [0, c, -s], curveAccel: () => 0, center: () => 0, dir: () => 0, half: () => 1e9, offPiste: () => 0, trees: [], heading: () => 0, track: () => ({ dir: 0, off: 0, half: 1e9 }) };
 }
