@@ -23,6 +23,7 @@ export const DEFAULTS = {
   assist: 0.35,                 // 0..1 rider steering into the turn that the edge asks for
   guard: true,                  // rider keeps the board flat while it still slides sideways onto the new edge (off = you can catch an edge)
   falls: true,
+  jerkAt: 230,                  // deg/s of commanded tilt that starts to cost balance
   wobble: 1.5,                  // how quickly rough riding costs balance (0 = never)
 };
 const NS = 13;                  // contact stations
@@ -59,9 +60,9 @@ export class BoardSim {
     const prev = this.cmdF; this.cmdF += (input.edge - this.cmdF) * Math.min(1, dt / 0.04);
     const rate = Math.abs(this.cmdF - prev) / dt / D, fast = smooth(3, 8, v), cmd = this.switch * input.edge;
     const angle = Math.atan2(Math.abs(o.slip), Math.abs(o.fwd)) / D;
-    this._upset('jerk', dt * 1.8 * fast * over(rate, 230, 480));                                             // snatching the board over
+    this._upset('jerk', dt * 1.8 * fast * over(rate, this.p.jerkAt, this.p.jerkAt * 2.1));                                             // snatching the board over
     if (Math.abs(cmd) > 14 * D) this._upset('edge', dt * 1.5 * over(o.slip * Math.sign(cmd), 2, 5));         // new edge set while still sliding sideways
-    this._upset('skid', dt * 0.75 * over(angle, 35, 70) * over(v, 7, 14));                                   // long sideways slide at speed
+    this._upset('skid', dt * (input.braced ? 0.3 : 0.75) * over(angle, 35, 70) * over(v, 7, 14));                                   // long sideways slide at speed
     this._upset('back', dt * 0.9 * over(-press, 0.4, 0.9) * over(v, 5, 11));                                 // sitting on the tail
     this._upset('nose', dt * 0.8 * over(press, 0.8, 1) * over(v, 9, 15));                                    // hanging over the nose
     if (Math.abs(this.edge) < 5 * D) this._upset('flat', dt * 0.55 * over(v, 17, 25));                       // running a flat base too fast

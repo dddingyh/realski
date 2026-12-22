@@ -35,10 +35,10 @@ export function buildWorld(scene, t) {
   return { dispose() { scene.remove(g); g.traverse((q) => { q.geometry?.dispose(); [q.material].flat().forEach((m) => { m?.map?.dispose(); m?.dispose(); }); }); } };
 }
 
-export function buildSky(scene) {
+export function buildSky(scene, shadow = 2048) {
   scene.background = new THREE.Color(0xbfd9ee); scene.fog = new THREE.Fog(0xcfe0ee, 90, 520);
   scene.add(new THREE.HemisphereLight(0xcfe4fa, 0xb9c6d6, 1.5));
-  const sun = new THREE.DirectionalLight(0xffe3bd, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 160 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
+  const sun = new THREE.DirectionalLight(0xffe3bd, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(shadow, shadow); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 160 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
   const ridges = new THREE.Group(); scene.add(ridges);
   [[900, 0x9db9d2, 210, 5], [760, 0xb4c9dc, 120, 9]].forEach(([r, c, h, f]) => {
     const pos = [], idx = [], col = [], top = new THREE.Color(c), low = new THREE.Color(0xcfe0ee), N = 220; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, y = h * (0.45 + 0.3 * Math.abs(Math.sin(a * f + 1)) + 0.25 * Math.abs(Math.sin(a * f * 2.7)) + 0.08 * Math.sin(a * 61)); pos.push(Math.cos(a) * r, -900, Math.sin(a) * r, Math.cos(a) * r, -130, Math.sin(a) * r, Math.cos(a) * r, y - 60, Math.sin(a) * r); col.push(...low.toArray(), ...low.toArray(), ...top.toArray()); if (i < N) for (const k of [0, 1]) { const p = i * 3 + k; idx.push(p, p + 1, p + 3, p + 1, p + 4, p + 3); } }

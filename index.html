@@ -1,8 +1,10 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>RealSki · 手机单板滑雪</title><link rel="stylesheet" href="css/style.css"></head><body>
 <canvas id="gl"></canvas>
+<div id="touch"></div>
 <div id="hud" hidden>
+  <button id="brake" class="only-hh">刹车</button>
   <div id="speed"><b>0</b><span>km/h</span></div>
   <div id="mode"></div>
   <div id="tele"><canvas id="diag" width="440" height="220"></canvas>
@@ -10,11 +12,12 @@
     <div id="grip" class="bar"><span>抓雪力占用</span><i><u></u></i></div><div id="bal" class="bar"><span>平衡</span><i><u></u></i></div></div>
   <div id="prog"><i></i><span></span></div>
   <div id="phone"></div>
-  <nav><button id="b-menu">菜单 Esc</button><button id="b-re">重来 R</button><button id="b-cam">视角 V</button><button id="b-force">受力 F</button></nav>
+  <nav><button id="b-menu">菜单<kbd> Esc</kbd></button><button id="b-re">重来<kbd> R</kbd></button><button id="b-cam">视角<kbd> V</kbd></button><button id="b-cal" class="only-hh">重设放平</button><button id="b-force">受力<kbd> F</kbd></button></nav>
 </div>
 <div id="toast" role="status"></div>
 <section id="menu"><div class="col">
-  <h1>RealSki</h1><p class="lead">手机当单板：左右倾斜立刃转弯，前后俯仰移动重心，水平转动拧板。</p>
+  <h1>RealSki</h1><p class="lead no-hh">手机当单板：左右倾斜立刃转弯，前后俯仰移动重心，水平转动拧板。</p>
+  <div class="only-hh"><p id="how"></p><p class="tip">先打开手机的“竖屏锁定”，免得转弯时屏幕跟着翻。<button id="b-touch"></button></p></div>
   <h2>雪道</h2><div id="runs"></div>
   <h2>雪质</h2><div class="seg" id="snow"></div>
   <h2>摔倒</h2><div class="seg" id="wobble"></div>
@@ -22,7 +25,7 @@
   <label class="rng">转向辅助 <input type="range" id="assist" min="0" max="100" value="35"><output>35%</output></label>
   <label class="rng">手机灵敏度 <input type="range" id="gain" min="60" max="180" value="115"><output>115%</output></label>
   <div class="go"><button id="start">开始滑</button><button id="demo">看演示</button></div>
-</div><aside>
+</div><aside class="no-hh">
   <h2>连接手机</h2><canvas id="qr"></canvas><p id="room"></p><p id="net"></p>
   <h2>键盘</h2><p>← → 立刃，↑ ↓ 重心前后，Q E 拧板</p>
 </aside></section>

@@ -7,12 +7,14 @@ import { makeRider } from './view/rider.js';
 import { buildWorld, buildSky, makeTrack, makeSpray } from './view/world.js';
 import { makeSound } from './sound.js';
 import { createRemoteHost, drawQR } from './net/host.js';
+import { Handheld, isHandheld } from './handheld.js';
 
 const $ = (id) => document.getElementById(id), D = 180 / Math.PI, q = new URLSearchParams(location.search);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const HH = isHandheld(q); document.body.classList.toggle('hh', HH);   // HH: play on this phone alone
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600), sky = buildSky(scene), rider = makeRider(scene), track = makeTrack(scene), spray = makeSpray(scene), sound = makeSound(), input = new Input();
+renderer.setPixelRatio(Math.min(devicePixelRatio, HH ? 1.75 : 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600), sky = buildSky(scene, HH ? 1024 : 2048), rider = makeRider(scene), track = makeTrack(scene), spray = makeSpray(scene), sound = makeSound(), input = new Input(), hand = HH ? new Handheld($('touch'), input) : null;
 const arrows = [0xd8432b, 0x2166a8, 0x1d8a4e].map((c) => { const a = new THREE.ArrowHelper(V(0, 1, 0), V(), 1, c, 0.22, 0.13); a.visible = false; for (const o of [a.line, a.cone]) { o.material.depthTest = false; o.renderOrder = 5; } scene.add(a); return a; });
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
@@ -20,12 +22,12 @@ const S = { run: 'green', snow: 'groomed', wobble: 1.5, playing: false, demo: fa
 let world, terrain, sim, bot, camDir = 0, camPitch = 0, camPos = V(), camSnap = true;
 function load(id) { world?.dispose(); S.run = id; terrain = makeTerrain(id); world = buildWorld(scene, terrain); restart(); }
 function restart() {
-  sim = new BoardSim(terrain, { snow: S.snow, params: { assist: $('assist').value / 100, guard: $('guard').checked, wobble: S.wobble } });
-  sim.reset({ speed: 1.5 }); bot = new Bot(sim); track.clear(); input.twist = 0; camSnap = true; camDir = 0;
+  sim = new BoardSim(terrain, { snow: S.snow, params: { assist: $('assist').value / 100, guard: $('guard').checked, wobble: S.wobble, jerkAt: HH ? 230 * Math.max(1, input.gain / 1.15) : 230 } });
+  sim.reset({ speed: 1.5 }); bot = new Bot(sim); input.sim = sim; input.brake = false; track.clear(); input.twist = 0; camSnap = true; camDir = 0;
   Object.assign(S, { time: 0, vmax: 0, falls: 0, carve: 0, done: false }); $('done').hidden = true;
 }
 function play(demo) { S.demo = demo; sound.start(); restart(); S.playing = true; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); }
-function menu() { S.playing = false; $('menu').hidden = false; $('done').hidden = true; $('hud').hidden = true; }
+function menu() { S.playing = false; S.hold = 0; toast('', 0); $('menu').hidden = false; $('done').hidden = true; $('hud').hidden = true; }
 let toastT; const toast = (s, ms = 1300) => { $('toast').textContent = s; $('toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), ms); };
 
 // menu
@@ -34,13 +36,22 @@ for (const id in SNOW) { const b = document.createElement('button'); b.textConte
 for (const [v, t] of [[0, '不会失衡'], [1.5, '普通'], [2, '严格']]) { const b = document.createElement('button'); b.textContent = t; b.dataset.id = v; b.onclick = () => { S.wobble = v; paint(); }; $('wobble').append(b); }
 function paint() { for (const [k, v] of [['runs', S.run], ['snow', S.snow], ['wobble', String(S.wobble)]]) for (const b of $(k).children) { b.classList.toggle('on', b.dataset.id === v); b.setAttribute('aria-pressed', b.dataset.id === v); } }
 for (const id of ['assist', 'gain']) $(id).oninput = () => { $(id).nextElementSibling.textContent = $(id).value + '%'; if (id === 'gain') input.gain = $(id).value / 100; };
-$('start').onclick = () => play(false); $('demo').onclick = () => play(true); $('again').onclick = () => play(S.demo); $('tomenu').onclick = $('b-menu').onclick = menu; $('b-re').onclick = restart;
+// phone-only start: ask for the sensor inside the tap, hold still for a moment, take that pose as "flat"
+async function playHere() {
+  $('start').disabled = true; sound.start(); const r = hand.touch ? 'touch' : await hand.enable(); $('start').disabled = false;
+  if (r !== 'ok' && r !== 'touch') { setTouch(true); toast({ denied: '没有授权运动传感器，先用手指拖动；刷新页面可重新授权', insecure: '传感器需要 HTTPS，改用手指拖动', none: '读不到陀螺仪，改用手指拖动' }[r], 3000); }
+  play(false); try { navigator.wakeLock?.request('screen').catch(() => {}); } catch { /* unsupported */ }
+  if (!hand.touch) { S.hold = 1.6; toast('拿稳，这个姿势就是放平', 1500); }
+}
+function setTouch(on) { hand.touch = on; $('b-touch').textContent = on ? '改用陀螺仪' : '改用手指'; $('b-cal').hidden = on; $('how').textContent = on ? '手指左右拖立刃转弯，上下拖移动重心，松手放平。' : HOW; }
+const HOW = '像方向盘一样握着手机，左右转就是立刃转弯；屏幕往前倒压板头，往回收压板尾。', recal = () => { hand.calibrate(); buzz(20); toast('已把这个姿势设为放平', 900); };
+$('start').onclick = () => (HH ? playHere() : play(false)); $('demo').onclick = () => play(true); $('again').onclick = () => (HH && !S.demo ? playHere() : play(S.demo)); $('tomenu').onclick = $('b-menu').onclick = menu; $('b-re').onclick = restart;
 const nextCam = () => { S.cam = (S.cam + 1) % 3; camSnap = true; }; const force = () => { S.force = !S.force; }; $('b-cam').onclick = nextCam; $('b-force').onclick = force;
 addEventListener('keydown', (e) => { if (!S.playing) return; if (e.code === 'KeyR') restart(); if (e.code === 'KeyV') nextCam(); if (e.code === 'KeyF') force(); if (e.code === 'Escape') menu(); });
 
 // phone
 let qrFor;
-const host = createRemoteHost({
+const host = HH ? { send: () => false } : createRemoteHost({
   local: q.has('local'),
   onMessage(m) {
     if (m.t === 'hello') { S.stance = m.stance === 'goofy' ? -1 : 1; input.phone = null; input.lastYaw = null; }
@@ -53,10 +64,22 @@ const host = createRemoteHost({
     $('room').innerHTML = `房间码 <b>${s.roomCode}</b>`; if (qrFor !== s.controllerUrl) { qrFor = s.controllerUrl; drawQR($('qr'), qrFor, 6).catch(() => {}); }
   },
 });
-if (!isSecureContext || location.hostname === 'localhost') { const p = document.createElement('p'); p.textContent = '当前是本地地址，手机体感要用 HTTPS 网址打开本页。'; $('net').after(p); }
-const buzz = (...pattern) => host.send({ t: 'haptic', pattern });
+if (!HH && (!isSecureContext || location.hostname === 'localhost')) { const p = document.createElement('p'); p.textContent = '当前是本地地址，手机体感要用 HTTPS 网址打开本页。'; $('net').after(p); }
+const buzz = (...pattern) => (HH ? navigator.vibrate?.(pattern) : host.send({ t: 'haptic', pattern }));
+if (HH) setupHandheld();
 
 const MODE = { stop: '停住', flat: '平板直滑', carve: '刻滑', skid: '搓雪', side: '横滑刹车', air: '腾空', fall: '摔倒' }, WHY = { edge: '卡刃了：板还横着就换刃', tree: '撞树了', landing: '落地没站稳', jerk: '动作太猛，失去平衡', skid: '高速横滑太久，失控了', back: '重心太靠后', nose: '重心太靠前，栽了', flat: '速度太快，板太平' };
+function setupHandheld() {
+  $('start').textContent = '在这台手机上滑'; $('assist').value = 60; $('gain').value = 180; $('gain').max = 280; for (const id of ['assist', 'gain']) $(id).oninput();
+  input.deadPitch = 6 / D; input.pitchGain = 0.55;           // the phone is held by hand, so small nods must not count
+  setTouch(false); $('b-touch').onclick = () => setTouch(!hand.touch); $('b-cal').onclick = recal;
+  const b = $('brake'), set = (on) => (e) => { e.preventDefault(); input.brake = on; b.classList.toggle('down', on); }; b.onpointerdown = set(true); b.onpointerup = b.onpointercancel = b.onpointerleave = set(false);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.playing && !S.demo && !hand.touch) { S.hold = 1.6; toast('拿稳，这个姿势就是放平', 1500); } });
+  for (const t of ['contextmenu', 'gesturestart']) document.addEventListener(t, (e) => e.preventDefault());
+}
+// drop the resolution when the phone cannot keep up
+let slowT = 0, seenT = 0;
+function quality(dt) { seenT += dt; if (seenT < 2) return; slowT = Math.max(0, slowT + (dt > 0.04 ? dt : -dt)); const r = renderer.getPixelRatio(); if (slowT > 1.5 && r > 0.8) { slowT = 0; seenT = 1; renderer.setPixelRatio(Math.max(0.8, r * 0.8)); resize(); } }
 function hud(dt) {
   const s = sim, o = s.out, m = s.mode(), n = o.n || [0, 1, 0], slope = Math.acos(clamp(n[1], -1, 1)) * D, e = s.edge * D, toe = e * S.stance > 0;
   $('speed').firstChild.textContent = (s.speed * 3.6).toFixed(0); $('mode').textContent = MODE[m];
@@ -84,13 +107,16 @@ function camera(dt, b) {
     const gx = P.clone().addScaledVector(d, 7), fallAway = Math.atan2(P.y - terrain.height(gx.x, gx.z), 7), pitch = 0.13 + 0.55 * fallAway;
     camPitch = camSnap ? pitch : camPitch + (pitch - camPitch) * (1 - Math.exp(-dt / 0.35)); look = eye.clone().addScaledVector(d, 6).add(V(0, -6 * Math.tan(camPitch), 0));
   }
-  camPos.lerp(eye, camSnap || S.cam ? 1 : 1 - Math.exp(-dt / 0.07)); camSnap = false; cam.position.copy(camPos); cam.lookAt(S.cam ? look : look.sub(eye).add(camPos)); rider.group.visible = S.cam !== 2;
-  const f = 56 + Math.min(18, vh * 0.7); if (Math.abs(cam.fov - f) > 0.05) { cam.fov += (f - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
+  camPos.lerp(eye, camSnap || S.cam ? 1 : 1 - Math.exp(-dt / 0.07)); camSnap = false; cam.position.copy(camPos); cam.lookAt(S.cam ? look : look.sub(eye).add(camPos)); if (hand && S.playing) cam.rotateZ(-hand.roll);   // keep the horizon level in the player's hands
+  rider.group.visible = S.cam !== 2;
+  const f = (cam.aspect < 0.8 ? 74 : 56) + Math.min(cam.aspect < 0.8 ? 10 : 18, vh * 0.7); if (Math.abs(cam.fov - f) > 0.05) { cam.fov += (f - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
 }
 let last = performance.now(), idle = 0, stateT = 0, wasMode = '', wasShaky = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (S.playing) {
+  if (hand && S.playing) { hand.update(dt, now); quality(dt); }
+  if (S.playing && S.hold > 0) { S.hold -= dt; if (S.hold <= 0) { hand.calibrate(); buzz(30); toast('出发', 700); } }
+  else if (S.playing) {
     if (S.demo) bot.update(dt * 500); else input.update(dt, now, sim.input);
     sim.update(dt); if (!S.done) { S.time += dt; S.vmax = Math.max(S.vmax, sim.speed); if (sim.mode() === 'carve') S.carve += dt; }
     for (const e of sim.events.splice(0)) {
@@ -99,7 +125,7 @@ function frame(now) {
     }
     const m = sim.mode(); if (m !== wasMode && (m === 'side' || m === 'skid')) buzz(18); wasMode = m;
     const shaky = sim.unstable > 0.55; if (shaky && !wasShaky) { buzz(30, 40, 30, 40, 30); toast('要摔了，稳住！', 700); } wasShaky = sim.unstable > (wasShaky ? 0.35 : 0.55);
-    if (sim.speed < 0.3 && !sim.fallen && !S.done && !S.demo) { if ((idle += dt) > 4) { idle = -6; toast('把手机放平、压板头，板头会往山下落', 2600); } } else idle = 0;
+    if (sim.speed < 0.3 && !sim.fallen && !S.done && !S.demo) { if ((idle += dt) > 4) { idle = -6; toast(HH ? '回到放平的姿势，屏幕往前倒，板头会往山下落' : '把手机放平、压板头，板头会往山下落', 2600); } } else idle = 0;
     if ((stateT += dt) > 0.25) { stateT = 0; host.send({ t: 'state', kmh: sim.speed * 3.6, text: MODE[m] }); }
     if (!S.done && -sim.pos[2] >= terrain.run.len) { S.done = true; $('res').innerHTML = [['用时', S.time.toFixed(1) + ' s'], ['最高速度', (S.vmax * 3.6).toFixed(0) + ' km/h'], ['刻滑时间占比', (S.carve / S.time * 100).toFixed(0) + '%'], ['摔倒', S.falls + ' 次']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('done').hidden = false; }
     track.add(sim);
@@ -111,4 +137,4 @@ function frame(now) {
   if (S.playing) hud(dt); renderer.render(scene, cam);
 }
 load('green'); paint(); requestAnimationFrame(frame);
-if (q.has('debug')) window.__ski = { S, get sim() { return sim; }, input, host, load, play, scene, cam, paint };
+if (q.has('debug')) window.__ski = { S, get sim() { return sim; }, input, host, load, play, hand, scene, cam, paint };

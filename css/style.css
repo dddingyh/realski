@@ -22,3 +22,17 @@ aside{border-left:1px solid var(--line);padding-left:28px}aside p{margin:6px 0;c
 #toast{position:fixed;left:50%;top:24%;translate:-50%;font-size:28px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center;text-shadow:0 0 12px #fff,0 0 4px #fff}#toast.show{opacity:1}
 #done{position:fixed;inset:0;margin:auto;width:min(380px,92vw);height:fit-content;background:var(--snow);border-radius:14px;padding:28px 32px}#done dl{display:grid;grid-template-columns:1fr auto;margin:16px 0 20px;line-height:1.9}#done button+button{margin-left:8px}
 @media(max-width:760px){#menu{grid-template-columns:1fr;padding:22px;gap:10px}aside{border:0;padding:0}#runs{grid-template-columns:1fr}#tele{width:190px;padding:8px 12px}#diag{width:166px;height:83px}#speed b{font-size:52px}#mode{bottom:78px}#prog{top:60px}#phone{top:58px;left:14px;max-width:26vw}}
+
+.only-hh{display:none!important}.hh .only-hh{display:revert!important}.hh .no-hh,.hh .only-hh[hidden]{display:none!important}
+#touch{display:none}.hh #touch{display:block;position:fixed;inset:0;touch-action:none}
+.hh{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:manipulation}
+.hh #menu{grid-template-columns:1fr;width:100%;max-width:560px;height:100%;max-height:none;border-radius:0;padding:max(20px,env(safe-area-inset-top)) 20px 0}
+.hh #menu h1{font-size:28px}.hh #how{margin:8px 0 6px}.hh .tip{margin:0;color:var(--soft);font-size:15px}.hh .tip button{margin-left:8px;padding:6px 12px}
+.hh #runs{grid-template-columns:1fr 1fr}.hh #menu button{min-height:44px}.hh .go{position:sticky;bottom:0;background:var(--snow);padding:12px 0 max(14px,env(safe-area-inset-bottom));margin-top:14px}.hh .go #start{flex:1;padding:12px}
+.hh nav{top:max(10px,env(safe-area-inset-top));right:10px;left:10px;justify-content:flex-end}.hh nav button{min-height:40px;padding:6px 12px}.hh #b-force{display:none}
+.hh #prog{top:calc(max(10px,env(safe-area-inset-top)) + 52px);width:60vw}.hh #phone,.hh #diag,.hh #tele dl,.hh #grip{display:none}
+.hh #speed{left:18px;bottom:max(20px,env(safe-area-inset-bottom))}.hh #speed b{font-size:56px}.hh #mode{left:20px;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 58px)}
+.hh #tele{left:18px;right:auto;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 100px);width:120px;background:none;padding:0}.hh .bar{color:var(--ink)}.hh .bar+.bar{margin:0}.hh .bar i{background:rgba(255,255,255,.75)}
+.hh #brake{position:absolute;right:20px;bottom:max(24px,env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;background:rgba(216,67,43,.86);color:#fff;font-weight:700;font-size:19px;touch-action:none}.hh #brake.down{background:#a52c17}
+.hh #toast{width:88vw;font-size:23px;line-height:1.3}
+kbd{font:inherit}.hh kbd{display:none}

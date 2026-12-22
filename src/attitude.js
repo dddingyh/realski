@@ -14,12 +14,22 @@ export class Attitude {
   constructor(grip = 'portrait') { this.grip = grip; this.up0 = null; this.prev = null; this.yaw = 0; this.edge = 0; this.pitch = 0; }
   // nose of the "board" in device axes. portrait: top of the phone. landscape (top of the phone to the left): right side of the phone
   calibrate() { if (!this.R) return false; this.up0 = [...this.R[2]]; this.yaw = 0; this._basis(); this._angles(); return true; }
+  // handheld (the phone is also the screen): forward is where the player looks, i.e. into the screen, or its top edge when it lies flat.
+  // Turning it like a steering wheel and rolling it sideways both count as edge; `screen` is the page rotation in degrees.
+  screenUp(screen = 0) { const a = screen * D; return [Math.sin(a), Math.cos(a), 0]; }
   _basis() {
     const u = this.up0; let f = this.grip === 'landscape' ? [1, 0, 0] : [0, 1, 0];
+    if (this.grip === 'handheld') { f = this.screenUp(this.screen); f[2] = -1; }
     const k = dot(f, u); f = f.map((c, i) => c - k * u[i]); const l = Math.hypot(...f) || 1; this.f = f.map((c) => c / l);
     const g = this.f; this.r = [g[1] * u[2] - g[2] * u[1], g[2] * u[0] - g[0] * u[2], g[0] * u[1] - g[1] * u[0]];   // f x up = right
   }
   _angles() { const u = this.R[2], r = dot(u, this.r), n = dot(u, this.f), z = dot(u, this.up0); this.edge = Math.atan2(-r, z); this.pitch = Math.atan2(-n, Math.hypot(r, z)); }
+  // how far the picture is turned clockwise against the real horizon, faded out as the phone comes to lie flat
+  screenRoll(screen = 0) {
+    if (!this.R) return 0;
+    const u = this.R[2], [ax, ay] = this.screenUp(screen), sy = u[0] * ax + u[1] * ay, sx = u[0] * ay - u[1] * ax, k = Math.min(1, Math.max(0, (Math.hypot(sx, sy) - 0.2) / 0.3));
+    return Math.atan2(-sx, sy) * k;
+  }
   push(alpha, beta, gamma) {
     const R = this.R = rotation(alpha || 0, beta, gamma);
     if (this.prev) {                                         // rotation about the vertical since the last sample
