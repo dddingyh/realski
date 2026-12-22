@@ -19,9 +19,11 @@
   <h1>RealSki</h1><p class="lead no-hh">手机当单板：左右倾斜立刃转弯，前后俯仰移动重心，水平转动拧板。</p>
   <div class="only-hh"><p id="how"></p><p class="tip">先打开手机的“竖屏锁定”，免得转弯时屏幕跟着翻。<button id="b-touch"></button></p></div>
   <h2>雪道</h2><div id="runs"></div>
+  <div class="seg look"><button id="v-map">看全山</button><button id="v-man">看人物</button></div>
   <h2>雪质</h2><div class="seg" id="snow"></div>
   <h2>摔倒</h2><div class="seg" id="wobble"></div>
   <label class="chk"><input type="checkbox" id="guard" checked> 换刃保护 <small>关掉后，横滑时立错刃会立刻卡刃摔倒</small></label>
+  <label class="chk only-hh"><input type="checkbox" id="level" checked> 画面保持水平 <small>觉得晕就关掉，画面不再跟着手转</small></label>
   <label class="rng">转向辅助 <input type="range" id="assist" min="0" max="100" value="35"><output>35%</output></label>
   <label class="rng">手机灵敏度 <input type="range" id="gain" min="60" max="180" value="115"><output>115%</output></label>
   <div class="go"><button id="start">开始滑</button><button id="demo">看演示</button></div>
@@ -29,5 +31,6 @@
   <h2>连接手机</h2><canvas id="qr"></canvas><p id="room"></p><p id="net"></p>
   <h2>键盘</h2><p>← → 立刃，↑ ↓ 重心前后，Q E 拧板</p>
 </aside></section>
+<div id="viewer" hidden><b id="v-name"></b><span>拖动旋转</span><button id="v-back">返回</button></div>
 <section id="done" hidden><h1>到达终点</h1><dl id="res"></dl><button id="again">再滑一次</button><button id="tomenu">选雪道</button></section>
 <script type="module" src="src/main.js"></script></body></html>

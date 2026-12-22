@@ -3,7 +3,7 @@ import { RUNS, makeTerrain, clamp } from './sim/terrain.js';
 import { BoardSim, SNOW } from './sim/board.js';
 import { Bot } from './sim/bot.js';
 import { Input } from './input.js';
-import { makeRider } from './view/rider.js';
+import { makeRider, makeEnv } from './view/rider.js';
 import { buildWorld, buildSky, makeTrack, makeSpray } from './view/world.js';
 import { makeSound } from './sound.js';
 import { createRemoteHost, drawQR } from './net/host.js';
@@ -13,17 +13,17 @@ const $ = (id) => document.getElementById(id), D = 180 / Math.PI, q = new URLSea
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HH = isHandheld(q); document.body.classList.toggle('hh', HH);   // HH: play on this phone alone
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, HH ? 1.75 : 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600), sky = buildSky(scene, HH ? 1024 : 2048), rider = makeRider(scene), track = makeTrack(scene), spray = makeSpray(scene), sound = makeSound(), input = new Input(), hand = HH ? new Handheld($('touch'), input) : null;
+renderer.setPixelRatio(Math.min(devicePixelRatio, HH ? 1.75 : 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.95;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.15, 12000), sky = buildSky(scene, HH ? 1024 : 2048), rider = makeRider(scene, { env: makeEnv(renderer) }), track = makeTrack(scene), spray = makeSpray(scene), sound = makeSound(), input = new Input(), hand = HH ? new Handheld($('touch'), input) : null;
 const arrows = [0xd8432b, 0x2166a8, 0x1d8a4e].map((c) => { const a = new THREE.ArrowHelper(V(0, 1, 0), V(), 1, c, 0.22, 0.13); a.visible = false; for (const o of [a.line, a.cone]) { o.material.depthTest = false; o.renderOrder = 5; } scene.add(a); return a; });
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
-const S = { run: 'green', snow: 'groomed', wobble: 1.5, playing: false, demo: false, cam: 0, force: false, stance: 1, time: 0, vmax: 0, falls: 0, carve: 0, done: false };
-let world, terrain, sim, bot, camDir = 0, camPitch = 0, camPos = V(), camSnap = true;
-function load(id) { world?.dispose(); S.run = id; terrain = makeTerrain(id); world = buildWorld(scene, terrain); restart(); }
+const S = { run: 'peak', snow: 'groomed', wobble: 1.5, playing: false, demo: false, cam: 0, force: false, stance: 1, time: 0, vmax: 0, falls: 0, carve: 0, done: false };
+let zone = 0, world, terrain, sim, bot, camDir = 0, camPitch = 0, camPos = V(), camSnap = true;
+function load(id) { const t0 = performance.now(); world?.dispose(); S.run = id; terrain = makeTerrain(id); world = buildWorld(scene, terrain, { treeNear: HH ? 55 : 95 }); sky.setRun(terrain, world.foot); restart(); S.loadMs = Math.round(performance.now() - t0); }
 function restart() {
   sim = new BoardSim(terrain, { snow: S.snow, params: { assist: $('assist').value / 100, guard: $('guard').checked, wobble: S.wobble, jerkAt: HH ? 230 * Math.max(1, input.gain / 1.15) : 230 } });
-  sim.reset({ speed: 1.5 }); bot = new Bot(sim); input.sim = sim; input.brake = false; track.clear(); input.twist = 0; camSnap = true; camDir = 0;
+  sim.reset({ speed: 1.5 }); bot = new Bot(sim); input.sim = sim; input.brake = false; track.clear(); input.twist = 0; camSnap = true; camDir = terrain.dir(0); zone = 0;
   Object.assign(S, { time: 0, vmax: 0, falls: 0, carve: 0, done: false }); $('done').hidden = true;
 }
 function play(demo) { S.demo = demo; sound.start(); restart(); S.playing = true; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); }
@@ -72,6 +72,7 @@ const MODE = { stop: '停住', flat: '平板直滑', carve: '刻滑', skid: '搓
 function setupHandheld() {
   $('start').textContent = '在这台手机上滑'; $('assist').value = 60; $('gain').value = 180; $('gain').max = 280; for (const id of ['assist', 'gain']) $(id).oninput();
   input.deadPitch = 6 / D; input.pitchGain = 0.55;           // the phone is held by hand, so small nods must not count
+  $('level').onchange = () => { hand.level = $('level').checked; };
   setTouch(false); $('b-touch').onclick = () => setTouch(!hand.touch); $('b-cal').onclick = recal;
   const b = $('brake'), set = (on) => (e) => { e.preventDefault(); input.brake = on; b.classList.toggle('down', on); }; b.onpointerdown = set(true); b.onpointerup = b.onpointercancel = b.onpointerleave = set(false);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.playing && !S.demo && !hand.touch) { S.hold = 1.6; toast('拿稳，这个姿势就是放平', 1500); } });
@@ -96,9 +97,19 @@ function hud(dt) {
   if (s.speed > 0.5) { const c = Math.atan2(s.vel[0], -s.vel[2]), l = clamp(16 + s.speed * 1.6, 16, 46); g.strokeStyle = '#d8432b'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(c) * l, -Math.cos(c) * l); g.stroke(); }
   g.rotate(s.heading); g.fillStyle = '#10243a'; g.beginPath(); g.roundRect(-6, -30, 12, 60, 6); g.fill(); if (Math.abs(e) > 3) { g.strokeStyle = '#ffb547'; g.lineWidth = 2 + Math.abs(e) / 14; g.beginPath(); g.moveTo(Math.sign(e) * 7, -24); g.lineTo(Math.sign(e) * 7, 24); g.stroke(); } g.fillStyle = '#fff'; g.fillRect(-2, -26, 4, 6); g.restore();
 }
+// model viewer: turn around the whole mountain or around the rider; drag to rotate
+const LOOK = { az: 0, el: 0, idle: 0 };
+function look(what) { S.look = what; S.playing = false; $('menu').hidden = !!what; $('viewer').hidden = !what; if (world.route) world.route.visible = what === 'map'; rider.group.visible = true; LOOK.el = what === 'map' ? 0.5 : 0.12; LOOK.az = what === 'map' ? 3.75 : 2.4; cam.fov = what === 'map' ? 42 : 34; cam.updateProjectionMatrix(); $('v-name').textContent = what === 'map' ? terrain.run.name : '滑手'; camSnap = true; if (what === 'man') { restart(); sim.reset({ speed: 0 }); } }
+function lookCam(b) {
+  const m = S.look === 'map', p = terrain.run.len / 2, c = m ? V(terrain.center(p), terrain.height(terrain.center(p), -p) + 10, -p) : b.P.clone().add(V(0, 0.82, 0)), r = (m ? 2050 * Math.max(1, 0.85 / cam.aspect) : 3.7 * Math.max(1, 0.75 / cam.aspect));
+  cam.position.set(c.x + Math.sin(LOOK.az) * Math.cos(LOOK.el) * r, c.y + Math.sin(LOOK.el) * r, c.z + Math.cos(LOOK.az) * Math.cos(LOOK.el) * r); cam.position.y = Math.max(cam.position.y, terrain.height(cam.position.x, cam.position.z) + (m ? 60 : 0.3)); cam.lookAt(c);
+}
+for (const el of [$('gl'), $('touch')]) { let d = null; el.addEventListener('pointerdown', (e) => { d = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => { d = null; }); el.addEventListener('pointermove', (e) => { if (!d || !S.look) return; LOOK.az -= (e.clientX - d[0]) * 0.008; LOOK.el = clamp(LOOK.el + (e.clientY - d[1]) * 0.005, 0.03, 1.4); LOOK.idle = 3; d = [e.clientX, e.clientY]; }); }
+$('v-map').onclick = () => { if (!terrain.run.mountain) { load('peak'); paint(); } look('map'); }; $('v-man').onclick = () => look('man'); $('v-back').onclick = () => look(null);
 function camera(dt, b) {
-  const s = sim, P = b.P, vh = Math.hypot(s.vel[0], s.vel[2]), want = vh > 1 ? clamp(Math.atan2(s.vel[0], -s.vel[2]), -1.5, 1.5) * 0.75 : camDir;
-  camDir = camSnap ? 0 : camDir + (want - camDir) * (1 - Math.exp(-dt / 0.55));
+  if (S.look) return lookCam(b);
+  const s = sim, P = b.P, vh = Math.hypot(s.vel[0], s.vel[2]), ahead = terrain.dir(-s.pos[2] + 6), want = vh > 1 ? ahead + clamp(Math.atan2(s.vel[0], -s.vel[2]) - ahead, -1.4, 1.4) * 0.7 : ahead;
+  camDir = camSnap ? terrain.dir(-s.pos[2]) : camDir + (want - camDir) * (1 - Math.exp(-dt / 0.55));
   const d = V(Math.sin(camDir), 0, -Math.cos(camDir)), r = V(Math.cos(camDir), 0, Math.sin(camDir)); let eye, look;
   if (S.cam === 1) { eye = P.clone().addScaledVector(r, 6.5).addScaledVector(d, 0.5); eye.y = Math.max(P.y + 1.1, terrain.height(eye.x, eye.z) + 0.8); look = P.clone().add(V(0, 0.75, 0)); }
   else if (S.cam === 2) { eye = P.clone().addScaledVector(b.n, 1.5); look = eye.clone().addScaledVector(d, 6); look.y = terrain.height(look.x, look.z) + 0.7; }
@@ -129,12 +140,13 @@ function frame(now) {
     if ((stateT += dt) > 0.25) { stateT = 0; host.send({ t: 'state', kmh: sim.speed * 3.6, text: MODE[m] }); }
     if (!S.done && -sim.pos[2] >= terrain.run.len) { S.done = true; $('res').innerHTML = [['用时', S.time.toFixed(1) + ' s'], ['最高速度', (S.vmax * 3.6).toFixed(0) + ' km/h'], ['刻滑时间占比', (S.carve / S.time * 100).toFixed(0) + '%'], ['摔倒', S.falls + ' 次']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('done').hidden = false; }
     track.add(sim);
+    const Z = terrain.run.zones; if (Z && Z[zone + 1] && -sim.pos[2] > Z[zone + 1][0]) toast(Z[++zone][1], 1600);
   }
-  const b = rider.update(sim, dt || 0.016, S.stance); spray.update(sim, S.playing ? dt : 0, b); sky.follow(b.P); camera(dt || 0.016, b); sound.update(sim, S.playing);
-  const show = S.force && S.playing && !sim.fallen, n = sim.out.n, c = b.P.clone().addScaledVector(b.n, 0.9);
+  const b = rider.update(sim, dt || 0.016, S.stance); spray.update(sim, S.playing ? dt : 0, b); camera(dt || 0.016, b); sky.follow(b.P, cam.position); world.update(cam.position, now / 1000); if (S.look && (LOOK.idle -= dt) < 0) LOOK.az += dt * 0.12; sound.update(sim, S.playing);
+  const show = !!S.force && S.playing && !sim.fallen, n = sim.out.n, c = b.P.clone().addScaledVector(b.n, 0.9);
   const set = (a, v, k) => { const l = v.length() * k; a.visible = show && l > 0.08; if (a.visible) { a.position.copy(c); a.setDirection(v.clone().normalize()); a.setLength(l, 0.2, 0.12); } };
   set(arrows[0], V(...sim.vel), 0.15); set(arrows[1], V(-0, -1, 0), 1.2); set(arrows[2], b.n.clone().multiplyScalar(sim.out.load).addScaledVector(b.R, sim.out.latG), 1.2);
   if (S.playing) hud(dt); renderer.render(scene, cam);
 }
-load('green'); paint(); requestAnimationFrame(frame);
-if (q.has('debug')) window.__ski = { S, get sim() { return sim; }, input, host, load, play, hand, scene, cam, paint };
+load('peak'); paint(); requestAnimationFrame(frame);
+if (q.has('debug')) window.__ski = { S, get sim() { return sim; }, input, host, load, play, hand, snap: () => { camSnap = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), scene, cam, paint };

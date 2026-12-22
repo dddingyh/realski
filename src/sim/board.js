@@ -34,7 +34,7 @@ export class BoardSim {
     this.input = { edge: 0, pitch: 0, twist: 0 };
     this.reset();
   }
-  reset({ x = this.t.center(0), z = 0, heading = 0, speed = 0 } = {}) {
+  reset({ x = this.t.center(0), z = 0, heading = this.t.dir(-z), speed = 0 } = {}) {
     this.heading = heading; this.yawRate = 0; this.edge = 0; this.pitch = 0; this.lean = 0; this.switch = 1;
     this.pos = [x, this.t.height(x, z), z];
     const n = this.t.normal(x, z), f = this._axes(n).f;
@@ -198,7 +198,7 @@ export class BoardSim {
     this._move(dt); this.pos[1] = this.t.height(this.pos[0], this.pos[2]);
     if (this.fallen > 1.6 && v < 1.2 || this.fallen > 5) {
       if (this.t.offPiste(this.pos[0], this.pos[2]) > 2) { this.pos[0] = this.t.center(-this.pos[2]); this.pos[1] = this.t.height(this.pos[0], this.pos[2]); }
-      this.fallen = 0; this.cmdF = this.input.edge; this.vel = [0, 0, 0]; this.heading = 0; this.yawRate = 0; this.switch = 1; this.edge = this.lean = 0; this.events.push({ type: 'up' });
+      this.fallen = 0; this.cmdF = this.input.edge; this.vel = [0, 0, 0]; this.heading = this.t.dir(-this.pos[2]); this.yawRate = 0; this.switch = 1; this.edge = this.lean = 0; this.events.push({ type: 'up' });
     }
   }
   // what the board is doing, for HUD and sound
